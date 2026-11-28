@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from constants import PARTIES_TO_IGNORE, USER_FIRST_NAME
@@ -244,6 +246,67 @@ class TestSplitwiseAPI:
         assert response.status_code == 400
         assert error in response.get_json()["error"]
         mock_splitwise_client.createExpense.assert_not_called()
+
+    def test_created_expense_is_imported_and_its_line_item_returned(self, test_client, jwt_token, mocker):
+        """A created Splitwise expense is imported right away, so its line item can be linked to the charge it splits"""
+        from models.database import SessionLocal
+        from models.sql_models import LineItem
+
+        current_user = mocker.Mock()
+        current_user.getId.return_value = 1
+        created_expense = mocker.Mock()
+        created_expense.getId.return_value = 999
+        created_expense.getDescription.return_value = "Dinner"
+        mock_splitwise_client = mocker.patch("resources.splitwise.splitwise_client")
+        mock_splitwise_client.getCurrentUser.return_value = current_user
+        mock_splitwise_client.createExpense.return_value = (created_expense, None)
+        mock_splitwise_client.getExpenses.return_value = [
+            SimpleNamespace(
+                id=999,
+                deleted_at=None,
+                date="2024-01-15T17:00:00Z",
+                description="Dinner",
+                cost="90.00",
+                users=[
+                    {"first_name": USER_FIRST_NAME, "net_balance": "60.00"},
+                    {"first_name": "Priya", "net_balance": "-30.00"},
+                    {"first_name": "Marcus", "net_balance": "-30.00"},
+                ],
+            )
+        ]
+
+        response = test_client.post(
+            "/api/splitwise/expenses",
+            json={"description": "Dinner", "amount": 90, "friend_ids": [2, 3]},
+            headers={"Authorization": "Bearer " + jwt_token},
+        )
+
+        assert response.status_code == 201
+        line_item_id = response.get_json()["data"]["line_item_id"]
+        with SessionLocal() as db:
+            line_item = db.get(LineItem, line_item_id)
+            assert (line_item.description, float(line_item.amount)) == ("Dinner", -60.0)
+
+    def test_created_expense_is_still_reported_when_the_import_fails(self, test_client, jwt_token, mocker):
+        """The expense exists in Splitwise even if importing it fails, so creation still succeeds without a line item"""
+        current_user = mocker.Mock()
+        current_user.getId.return_value = 1
+        created_expense = mocker.Mock()
+        created_expense.getId.return_value = 999
+        created_expense.getDescription.return_value = "Dinner"
+        mock_splitwise_client = mocker.patch("resources.splitwise.splitwise_client")
+        mock_splitwise_client.getCurrentUser.return_value = current_user
+        mock_splitwise_client.createExpense.return_value = (created_expense, None)
+        mock_splitwise_client.getExpenses.side_effect = ConnectionError("Splitwise is down")
+
+        response = test_client.post(
+            "/api/splitwise/expenses",
+            json={"description": "Dinner", "amount": 90, "friend_ids": [2]},
+            headers={"Authorization": "Bearer " + jwt_token},
+        )
+
+        assert response.status_code == 201
+        assert response.get_json()["data"] == {"id": 999, "description": "Dinner", "line_item_id": None}
 
     def test_splitwise_expense_requires_friends(self, test_client, jwt_token):
         """Splitwise expense creation requires at least one friend"""

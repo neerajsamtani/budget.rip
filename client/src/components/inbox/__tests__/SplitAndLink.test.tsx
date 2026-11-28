@@ -1,0 +1,110 @@
+import userEvent from '@testing-library/user-event';
+import React, { useState } from 'react';
+import { LineItemInterface } from '../../../contexts/LineItemsContext';
+import { mockAxiosInstance, render, screen, waitFor, within } from '../../../utils/test-utils';
+import { SplitAndLink } from '../SplitAndLink';
+
+const DAY = 24 * 60 * 60;
+const dinner: LineItemInterface = {
+    id: 'li_dinner', date: 1_700_000_000, amount: 90, source: 'stripe_api',
+    description: 'NOPA SAN FRANCISCO', responsible_party: 'Nopa', payment_method: 'Credit Card',
+};
+const alexPayback: LineItemInterface = {
+    id: 'li_alex', date: dinner.date + DAY, amount: -45, source: 'venmo_api',
+    description: 'dinner split', responsible_party: 'Alex', payment_method: 'Venmo',
+};
+const groceries: LineItemInterface = {
+    id: 'li_groceries', date: dinner.date - 10 * DAY, amount: 31.2, source: 'stripe_api',
+    description: "TRADER JOE'S", responsible_party: "Trader Joe's", payment_method: 'Credit Card',
+};
+
+// SplitAndLink is controlled, so hold the linked ids the way the Inbox form does
+function Harness({ lineItems = [dinner, alexPayback, groceries] }: { lineItems?: LineItemInterface[] }) {
+    const [linkedIds, setLinkedIds] = useState<string[]>([]);
+    return (
+        <SplitAndLink
+            lineItem={dinner}
+            lineItems={lineItems}
+            name="Dinner"
+            linkedIds={linkedIds}
+            onLink={id => setLinkedIds(ids => [...ids, id])}
+            onUnlink={id => setLinkedIds(ids => ids.filter(linkedId => linkedId !== id))}
+        />
+    );
+}
+
+describe('SplitAndLink', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockAxiosInstance.get.mockImplementation(async (url: string) => {
+            if (url === 'api/splitwise/friends') {
+                return { data: { data: [
+                    { id: 4, first_name: 'Alex', last_name: '', name: 'Alex', email: null },
+                    { id: 5, first_name: 'Jordan', last_name: '', name: 'Jordan', email: null },
+                    { id: 6, first_name: 'Sam', last_name: '', name: 'Sam', email: null },
+                ] } };
+            }
+            return { data: { data: [] } };
+        });
+    });
+
+    it('a suggested payback moves to the linked transactions when linked, and back when unlinked', async () => {
+        render(<Harness />);
+
+        const suggestions = screen.getByRole('list', { name: 'Suggested links' });
+        expect(suggestions).toHaveTextContent('Alex paid you back half of this');
+        await userEvent.click(within(suggestions).getByRole('button', { name: 'Link' }));
+
+        expect(screen.queryByRole('list', { name: 'Suggested links' })).not.toBeInTheDocument();
+        await userEvent.click(within(screen.getByRole('list', { name: 'Linked transactions' })).getByRole('button', { name: 'Unlink dinner split' }));
+
+        expect(screen.queryByRole('list', { name: 'Linked transactions' })).not.toBeInTheDocument();
+        expect(screen.getByRole('list', { name: 'Suggested links' })).toBeInTheDocument();
+    });
+
+    it('a transaction that was not suggested can be found by its amount and linked', async () => {
+        render(<Harness />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Link a transaction' }));
+        await userEvent.type(screen.getByRole('textbox', { name: 'Find a transaction to link' }), '31.20');
+        const results = screen.getAllByRole('listitem').filter(item => item.textContent?.includes("Trader Joe's"));
+        await userEvent.click(within(results[0]).getByRole('button', { name: 'Link' }));
+
+        expect(screen.getByRole('list', { name: 'Linked transactions' })).toHaveTextContent("Trader Joe's");
+    });
+
+    it('the split preview rounds like Splitwise, with your friends covering the leftover cent', async () => {
+        render(<SplitAndLink lineItem={{ ...dinner, amount: 64.5 }} lineItems={[]} name="Dinner" linkedIds={[]} onLink={jest.fn()} onUnlink={jest.fn()} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Split on Splitwise' }));
+        for (const friend of ['Alex', 'Jordan', 'Sam']) await userEvent.click(await screen.findByRole('button', { name: friend }));
+
+        expect(screen.getByText(/Split 4 ways/)).toHaveTextContent('Split 4 ways: $16.13 each, so they owe you $48.37.');
+    });
+
+    it('splitting on Splitwise sends an equal split with the chosen friends and links the imported expense', async () => {
+        mockAxiosInstance.post.mockResolvedValue({ data: { data: { id: 7, description: 'Dinner', line_item_id: 'li_splitwise' } } });
+        const splitwiseLineItem: LineItemInterface = {
+            id: 'li_splitwise', date: dinner.date, amount: -60, source: 'splitwise_api',
+            description: 'Dinner', responsible_party: 'Alex Jordan', payment_method: 'Splitwise',
+        };
+        render(<Harness lineItems={[dinner, splitwiseLineItem]} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Split on Splitwise' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Alex' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Jordan' }));
+        expect(screen.getByText(/Split 3 ways/)).toHaveTextContent('Split 3 ways: $30.00 each, so they owe you $60.00.');
+        await userEvent.click(screen.getByRole('button', { name: 'Add to Splitwise' }));
+
+        await waitFor(() => expect(screen.getByRole('list', { name: 'Linked transactions' })).toHaveTextContent('Dinner'));
+        expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/splitwise/expenses', {
+            description: 'Dinner',
+            amount: 90,
+            friend_ids: [4, 5],
+            split_method: 'equal',
+            owed_shares: null,
+            date: '2023-11-14',
+            currency_code: 'USD',
+        });
+    });
+});

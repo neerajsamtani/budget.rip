@@ -2,14 +2,13 @@ import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { loadStripe } from "@stripe/stripe-js";
-import { Inbox, Landmark, LogOut, PieChart, RefreshCw, Settings } from "lucide-react";
+import { Inbox, Landmark, LogOut, PieChart, Settings } from "lucide-react";
 import React, { Suspense } from "react";
 import { NavLink, Route, BrowserRouter as Router, Routes } from "react-router-dom";
 import { ProtectedRoute, PublicOnlyRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./contexts/AuthContext";
-import { useLineItems, useLineItemsDispatch } from "./contexts/LineItemsContext";
-import { useRefreshAllData } from "./hooks/useApi";
-import { showErrorToast, showSuccessToast } from "./utils/toast-helpers";
+import { SyncButton } from "./components/SyncButton";
+import { useLineItems } from "./contexts/LineItemsContext";
 
 const ConnectedAccountsPage = React.lazy(() => import("./pages/ConnectedAccountsPage"));
 const EventDetailPage = React.lazy(() => import("./pages/EventDetailPage"));
@@ -34,31 +33,6 @@ function useNavItems() {
     { to: "/", label: "Spending", icon: PieChart, end: true },
     { to: "/accounts", label: "Accounts", icon: Landmark },
   ];
-}
-
-function SyncButton({ compact = false }: { compact?: boolean }) {
-  const lineItemsDispatch = useLineItemsDispatch();
-  const refreshMutation = useRefreshAllData();
-  const sync = () => refreshMutation.mutate(undefined, {
-    onSuccess: (data) => {
-      showSuccessToast("Everything is up to date", "Synced");
-      lineItemsDispatch({ type: "populate_line_items", fetchedLineItems: data });
-    },
-    onError: error => showErrorToast(error),
-  });
-
-  return (
-    <button
-      type="button"
-      onClick={sync}
-      disabled={refreshMutation.isPending}
-      aria-label="Sync accounts"
-      className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-black/5 hover:text-foreground disabled:opacity-60"
-    >
-      {refreshMutation.isPending ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}
-      {!compact && <span>{refreshMutation.isPending ? "Syncing…" : "Sync accounts"}</span>}
-    </button>
-  );
 }
 
 const sidebarLinkClass = ({ isActive }: { isActive: boolean }) => cn(
@@ -102,10 +76,7 @@ function MobileBars() {
   );
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b bg-white/95 px-4 backdrop-blur lg:hidden">
-        <span className="font-heading font-semibold text-foreground">Budgit</span>
-        <SyncButton compact />
-      </header>
+      {/* Phones have no top bar: each page's own header carries what it needs, leaving the screen to content */}
       <nav aria-label="Main" className="safe-area-bottom fixed inset-x-0 bottom-0 z-30 flex border-t bg-white lg:hidden">
         {[...useNavItems(), { to: "/settings", label: "Settings", icon: Settings, count: 0, end: false }].map(({ to, label, icon: Icon, count, end }) => (
           <NavLink key={to} to={to} end={end} className={tabClass}>

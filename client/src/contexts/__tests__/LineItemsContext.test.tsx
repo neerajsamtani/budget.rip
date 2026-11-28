@@ -695,8 +695,8 @@ describe('LineItemsContext', () => {
     });
 
     // End-to-end cover for the bug the selection-preserving populate fixes: the
-    // Splitwise refresh landing mid-edit used to blank the Create Event modal.
-    describe('Refresh Started By Creating A Splitwise Expense', () => {
+    // line items refetched after creating a Splitwise expense used to blank the Create Event modal.
+    describe('Refetch Started By Creating A Splitwise Expense', () => {
         const splitwiseLineItem = {
             id: '3',
             date: 1640995200,
@@ -706,12 +706,13 @@ describe('LineItemsContext', () => {
             amount: -25.00,
         };
 
-        let serverLineItems: LineItemInterface[];
-        let finishSplitwiseRefresh: () => void;
+        // Set while the refetch after creating the expense is held, so a test decides when it lands
+        let heldRefetch: Promise<{ data: { data: LineItemInterface[] } }> | undefined;
+        let finishRefetch: () => void;
 
         beforeEach(() => {
-            serverLineItems = mockLineItems;
-            finishSplitwiseRefresh = () => { };
+            heldRefetch = undefined;
+            finishRefetch = () => { };
             // These tests select rows in the desktop table, which only renders at the xl breakpoint.
             setViewportWidth(1280);
 
@@ -722,7 +723,7 @@ describe('LineItemsContext', () => {
                             data: { id: 'user_123', email: 'test@example.com', first_name: 'Test', last_name: 'User' }
                         });
                     case 'api/line_items':
-                        return Promise.resolve({ data: { data: serverLineItems } });
+                        return heldRefetch ?? Promise.resolve({ data: { data: mockLineItems } });
                     case 'api/categories':
                         return Promise.resolve({ data: { data: [{ id: 'cat_dining', name: 'Dining' }] } });
                     case 'api/tags':
@@ -741,13 +742,10 @@ describe('LineItemsContext', () => {
                     case 'api/event-hints/evaluate':
                         return Promise.resolve({ data: { data: { suggestion: null } } });
                     case 'api/splitwise/expenses':
-                        return Promise.resolve({ data: { id: 'splitwise_expense_1' } });
-                    case 'api/refresh/account':
-                        // The refresh runs in the background and finishes whenever
-                        // the test decides to resolve it.
-                        return new Promise((resolve) => {
-                            finishSplitwiseRefresh = () => resolve({ data: { message: 'success' } });
+                        heldRefetch = new Promise(resolve => {
+                            finishRefetch = () => resolve({ data: { data: [...mockLineItems, splitwiseLineItem] } });
                         });
+                        return Promise.resolve({ data: { data: { id: 1, description: 'Dinner', line_item_id: '3' } } });
                     default:
                         return Promise.reject(new Error(`Unexpected POST ${url}`));
                 }
@@ -777,14 +775,13 @@ describe('LineItemsContext', () => {
         };
 
         const completeSplitwiseRefresh = async () => {
-            serverLineItems = [...mockLineItems, splitwiseLineItem];
             await act(async () => {
-                finishSplitwiseRefresh();
+                finishRefetch();
             });
             await screen.findAllByText('Alex paid Test transaction 1');
         };
 
-        it('the refresh finishing does not reset the open Create Event modal', async () => {
+        it('the refetch landing does not reset the open Create Event modal', async () => {
             const user = userEvent;
             renderReviewPage();
 
@@ -810,7 +807,7 @@ describe('LineItemsContext', () => {
             expect(within(dialogAfterRefresh).getByRole('button', { name: 'Create Event' })).toBeEnabled();
         });
 
-        it('the refresh finishing keeps the line item selection', async () => {
+        it('the refetch landing keeps the line item selection', async () => {
             const user = userEvent;
             renderReviewPage();
 

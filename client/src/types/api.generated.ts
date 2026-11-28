@@ -752,6 +752,11 @@ export interface components {
              * @default null
              */
             description: string | null;
+            /**
+             * Line Item Id
+             * @default null
+             */
+            line_item_id: string | null;
         };
         /** SplitwiseExpenseCreateResponse */
         SplitwiseExpenseCreateResponse: {

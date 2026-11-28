@@ -12,6 +12,8 @@ from clients import splitwise_client
 from constants import LIMIT, MOVING_DATE, PARTIES_TO_IGNORE, USER_FIRST_NAME
 from helpers import flip_amount, format_money, iso_8601_to_posix
 from models.database import SessionLocal
+from models.sql_models import LineItem as LineItemRecord
+from models.sql_models import Transaction
 from queries import get_transactions
 from resources.line_item import LineItem
 from resources.schemas.splitwise import (
@@ -102,16 +104,36 @@ def create_splitwise_expense_api(body: SplitwiseExpenseCreateIn):
         logger.warning(f"Splitwise expense creation failed: {errors.getErrors()}")
         abort(400, message="Failed to create Splitwise expense", detail=errors.getErrors())
 
-    # TODO: Consider a targeted refresh/import path so created Splitwise expenses can appear immediately without
-    # making this endpoint responsible for the broader refresh flow.
-
+    expense_id = created_expense.getId() if created_expense else None
     return SplitwiseExpenseCreateResponse(
         message="Created Splitwise Expense",
         data={
-            "id": created_expense.getId() if created_expense else None,
+            "id": expense_id,
             "description": created_expense.getDescription() if created_expense else body.description,
+            "line_item_id": import_created_expense(expense_id) if expense_id else None,
         },
     )
+
+
+def import_created_expense(expense_id: int) -> str | None:
+    """Import Splitwise now so the new expense's line item can be linked to the charge it splits.
+
+    The expense already exists in Splitwise, so a failed import is logged rather than failing the request;
+    the next refresh picks it up.
+    """
+    try:
+        refresh_splitwise()
+        splitwise_to_line_items()
+        with SessionLocal() as db:
+            return (
+                db.query(LineItemRecord.id)
+                .join(Transaction, LineItemRecord.transaction_id == Transaction.id)
+                .filter(Transaction.source == "splitwise_api", Transaction.source_id == str(expense_id))
+                .scalar()
+            )
+    except Exception as e:
+        logger.error(f"Importing Splitwise expense {expense_id} failed: {e}", exc_info=True)
+        return None
 
 
 def list_splitwise_friends(client) -> List[Dict[str, Any]]:

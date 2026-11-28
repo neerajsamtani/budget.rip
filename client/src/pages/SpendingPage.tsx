@@ -27,7 +27,10 @@ function MonthStepper({ month, onChange }: { month: DateTime; onChange: (month: 
             <button type="button" className={step} aria-label="Previous month" onClick={() => onChange(month.minus({ months: 1 }))}>
                 <ChevronLeft className="h-5 w-5" />
             </button>
-            <span className="w-36 text-center font-medium text-foreground">{month.toFormat("LLLL yyyy")}</span>
+            <span className="w-24 text-center font-medium text-foreground sm:w-36">
+                <span className="sm:hidden">{month.toFormat("LLL yyyy")}</span>
+                <span className="hidden sm:inline">{month.toFormat("LLLL yyyy")}</span>
+            </span>
             <button type="button" className={step} aria-label="Next month" disabled={isCurrent} onClick={() => onChange(month.plus({ months: 1 }))}>
                 <ChevronRight className="h-5 w-5" />
             </button>
@@ -114,7 +117,7 @@ export default function SpendingPage() {
 
     return (
         <div className="mx-auto max-w-3xl px-4 py-6 md:px-8 md:py-10">
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-6 flex items-center justify-between gap-3">
                 <h1 className="text-xl font-semibold text-foreground">Spending</h1>
                 <MonthStepper month={month} onChange={setMonth} />
             </div>
@@ -123,7 +126,7 @@ export default function SpendingPage() {
                 <Link to="/inbox" className="mb-6 flex items-center gap-3 rounded-lg bg-[#F4F6FA] px-4 py-3 text-sm text-foreground no-underline hover:bg-[#EDF0F6]">
                     <Inbox className="h-4 w-4 shrink-0 text-primary" />
                     <span className="flex-1">
-                        <strong className="font-semibold">{unfiled} transactions</strong> from {month.toFormat("LLLL")} are still in your Inbox, so these totals are incomplete.
+                        <strong className="font-semibold">{unfiled} to file</strong> from {month.toFormat("LLLL")}<span className="hidden sm:inline">, so these totals are incomplete</span>
                     </span>
                     <span className="shrink-0 font-medium text-primary">File them →</span>
                 </Link>

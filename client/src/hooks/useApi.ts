@@ -388,20 +388,20 @@ export function useUpdateLineItem(): UseMutationResult<LineItemInterface, Error,
 
 export type CreateSplitwiseExpenseData = components['schemas']['SplitwiseExpenseCreateIn'];
 
-export function useCreateSplitwiseExpense(): UseMutationResult<unknown, Error, CreateSplitwiseExpenseData> {
+export type SplitwiseExpense = components['schemas']['SplitwiseExpenseCreateResponse.SplitwiseExpenseOut'];
+
+export function useCreateSplitwiseExpense(): UseMutationResult<SplitwiseExpense, Error, CreateSplitwiseExpenseData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (expenseData: CreateSplitwiseExpenseData) => {
       const response = await axiosInstance.post('api/splitwise/expenses', expenseData);
-      return response.data;
+      return response.data.data as SplitwiseExpense;
     },
     onSuccess: () => {
+      // The server imports the new expense before responding, so its line item is already there to fetch
       queryClient.invalidateQueries({ queryKey: ['connectedAccounts'] });
-      void axiosInstance
-        .post('api/refresh/account', { accountId: 'splitwise', source: 'splitwise' })
-        .then(() => queryClient.invalidateQueries({ queryKey: ['lineItems'] }))
-        .catch((error) => console.error('Failed to refresh Splitwise after expense creation', error));
+      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
     },
   });
 }
