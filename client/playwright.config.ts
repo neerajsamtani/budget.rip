@@ -1,0 +1,26 @@
+import { defineConfig, devices } from '@playwright/test'
+
+// End-to-end tests drive the real client and API against the sandbox: a freshly seeded Postgres database
+// and fake Venmo, Splitwise and Stripe clients. Tests share that database, so they run one at a time.
+export default defineConfig({
+  testDir: './e2e',
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    baseURL: 'http://dev.localhost:5173',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  webServer: {
+    command: 'bash ../scripts/sandbox.sh',
+    url: 'http://dev.localhost:5173',
+    // Never reuse a running server: it could be the real app pointed at real data
+    reuseExistingServer: false,
+    timeout: 180_000,
+    stdout: 'pipe',
+  },
+})

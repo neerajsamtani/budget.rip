@@ -1,4 +1,4 @@
-.PHONY: help test test-coverage test-quick install lint lint-fix typecheck openapi clean pg-dump
+.PHONY: help test test-coverage test-quick install lint lint-fix typecheck openapi sandbox clean pg-dump
 
 help: ## Show this help message
 	@echo "Available commands:"
@@ -36,6 +36,9 @@ typecheck: ## Run mypy type checking
 
 openapi: ## Regenerate the checked-in OpenAPI spec
 	@uv run python scripts/dump_openapi.py > openapi.json
+
+sandbox: ## Recreate and seed the local sandbox database (scripts/sandbox.sh also starts the app)
+	@BUDGIT_SANDBOX=1 uv run python -m sandbox.seed
 
 clean: ## Remove virtual environment and cache files
 	rm -rf .venv

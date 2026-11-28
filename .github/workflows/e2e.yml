@@ -1,0 +1,79 @@
+name: End-to-end tests
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: sandbox_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=3
+
+    # Override sandbox.env's local-Postgres defaults with the service container's credentials
+    env:
+      DATABASE_USERNAME: postgres
+      DATABASE_PASSWORD: sandbox_password
+
+    steps:
+    - uses: actions/checkout@v4
+
+    # The API binds to dev.localhost, which the runner's resolver doesn't map to loopback
+    - name: Map dev.localhost to loopback
+      run: echo "127.0.0.1 dev.localhost" | sudo tee -a /etc/hosts
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v3
+      with:
+        version: "latest"
+        enable-cache: true
+
+    - name: Install server dependencies
+      working-directory: server
+      run: uv sync --locked
+
+    - name: Use Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: 'npm'
+        cache-dependency-path: client/package-lock.json
+
+    - name: Install client dependencies
+      working-directory: client
+      run: npm ci --legacy-peer-deps
+
+    - name: Install Chromium
+      working-directory: client
+      run: npx playwright install --with-deps chromium
+
+    # Seeds the sandbox database and starts the API and client itself (playwright.config.ts webServer)
+    - name: Run end-to-end tests
+      working-directory: client
+      run: npm run test:e2e
+
+    - name: Upload Playwright report
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: playwright-report
+        path: |
+          client/playwright-report/
+          client/test-results/
+        retention-days: 7

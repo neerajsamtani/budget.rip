@@ -5,7 +5,6 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from apiflask import APIFlask
-from dotenv import load_dotenv
 from flask import Response, jsonify, request
 from flask_bcrypt import Bcrypt
 from flask_cors import CORS
@@ -23,6 +22,7 @@ from constants import (
     JWT_COOKIE_DOMAIN,
     JWT_SECRET_KEY,
     LOG_LEVEL,
+    SANDBOX,
     SCHEDULED_REFRESH_SECRET,
     SPLITWISE_API_KEY,
     SPLITWISE_CONSUMER_KEY,
@@ -81,14 +81,10 @@ required_vars = {
 }
 # Database credentials required in production (tests use SQLite with defaults)
 if not TESTING:
-    required_vars.update(
-        {
-            "DATABASE_HOST": DATABASE_HOST,
-            "DATABASE_USERNAME": DATABASE_USERNAME,
-            "DATABASE_PASSWORD": DATABASE_PASSWORD,
-            "DATABASE_NAME": DATABASE_NAME,
-        }
-    )
+    required_vars.update({"DATABASE_HOST": DATABASE_HOST, "DATABASE_NAME": DATABASE_NAME})
+if not TESTING and not SANDBOX:
+    # The sandbox's local Postgres may authenticate with libpq defaults (PGUSER/PGPASSWORD or the OS user)
+    required_vars.update({"DATABASE_USERNAME": DATABASE_USERNAME, "DATABASE_PASSWORD": DATABASE_PASSWORD})
 missing = [name for name, value in required_vars.items() if not value]
 if missing:
     raise RuntimeError(f"Required environment variables not set: {', '.join(missing)}")
@@ -133,10 +129,6 @@ application.register_blueprint(tags_blueprint)
 application.register_blueprint(event_hints_blueprint)
 application.register_blueprint(event_suggestions_blueprint)
 application.register_blueprint(categories_blueprint)
-
-# If an environment variable is not found in the .env file,
-# load_dotenv will then search for a variable by the given name in the host environment.
-load_dotenv()
 
 
 @application.error_processor
@@ -313,4 +305,5 @@ if __name__ == "__main__":
     application.config["DEBUG"] = True
     application.config["TESTING"] = True
     application.debug = True
-    application.run(host="dev.localhost", port=4242)
+    # constants.py already chose .env or sandbox.env; Flask's own .env loading would bypass that choice
+    application.run(host="dev.localhost", port=4242, load_dotenv=False)

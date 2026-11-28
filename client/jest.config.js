@@ -21,7 +21,8 @@ export default {
     testPathIgnorePatterns: [
         '/node_modules/',
         '/build/',
-        '/dist/'
+        '/dist/',
+        '/e2e/'
     ],
 
     // The directory where Jest should output its coverage files
