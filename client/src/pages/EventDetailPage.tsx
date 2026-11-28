@@ -83,9 +83,7 @@ function LinkedLineItems({ lineItems, isLoading, error, returnTo }: { lineItems:
                     <TableHeader>
                         <TableRow>
                             <TableHead>Date</TableHead>
-                            <TableHead>Payment Method</TableHead>
-                            <TableHead>Description</TableHead>
-                            <TableHead>Party</TableHead>
+                            <TableHead>Transaction</TableHead>
                             <TableHead className="text-right">Amount</TableHead>
                             <TableHead className="w-12 text-right">Actions</TableHead>
                         </TableRow>

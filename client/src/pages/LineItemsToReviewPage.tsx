@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CurrencyFormatter } from "@/utils/formatters";
 import { DateTime } from "luxon";
 import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, CornerDownRight, Filter, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Filter, Pencil, Plus, X } from "lucide-react";
 import CreateEventModal from "../components/CreateEventModal";
 import CreateManualTransactionModal from "../components/CreateManualTransactionModal";
 import CreateSplitwiseExpenseModal from "../components/CreateSplitwiseExpenseModal";
@@ -18,41 +19,47 @@ import { PageContainer, PageHeader } from "../components/ui/layout";
 import { Body, H1 } from "../components/ui/typography";
 import { LineItemInterface, useLineItems, useLineItemsDispatch } from "../contexts/LineItemsContext";
 import { useAcceptEventSuggestion, useCategories, useRejectEventSuggestion } from "../hooks/useApi";
+import { useEventCreatedToast } from "../hooks/useEventCreatedToast";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { formatSuggestionSource } from "../utils/stringHelpers";
-import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
+import { showErrorToast } from "../utils/toast-helpers";
 
-interface EventSuggestionReviewProps {
+interface EventSuggestionReviewProps extends Pick<LineItemInterface, "description" | "source" | "responsible_party"> {
     lineItemId: string;
-    description: string;
     suggestion: NonNullable<LineItemInterface["event_suggestion"]>;
-    mobile?: boolean;
 }
 
 // Memoized, and given only the fields it reads rather than the line item (which toggling replaces),
 // so selecting rows doesn't re-render any suggestion.
-const EventSuggestionReview = React.memo(function EventSuggestionReview({ lineItemId, description, suggestion, mobile = false }: EventSuggestionReviewProps) {
+const EventSuggestionReview = React.memo(function EventSuggestionReview({ lineItemId, description, source, responsible_party, suggestion }: EventSuggestionReviewProps) {
     const [name, setName] = useState(suggestion.name);
     const [categoryId, setCategoryId] = useState(suggestion.category_id ?? "");
-    const [pickerOpen, setPickerOpen] = useState(false);
+    const [editing, setEditing] = useState(false);
     const reasonId = useId();
+    const nameId = useId();
+    const categoryLabelId = useId();
     const { data: categories = [], isPending: categoriesPending, isError: categoriesError } = useCategories();
     const acceptSuggestion = useAcceptEventSuggestion();
     const rejectSuggestion = useRejectEventSuggestion();
     const lineItemsDispatch = useLineItemsDispatch();
+    const announceEvent = useEventCreatedToast();
 
     const canAccept = Boolean(name.trim() && categoryId);
-    // Until categories arrive, offer the suggested one so the trigger still shows it.
+    // Until categories arrive, offer the suggested one so the summary and picker still show it.
     const categoryOptions = categories.length > 0 || !suggestion.category_id
         ? categories
         : [{ id: suggestion.category_id, name: suggestion.category ?? "" }];
+    const category = categoryOptions.find(option => option.id === categoryId);
     const categoryStatus = categoriesError ? "Categories couldn't be loaded" : categoriesPending ? "Loading categories…" : undefined;
 
     const accept = async () => {
+        setEditing(false);
         try {
             const event = await acceptSuggestion.mutateAsync({ suggestionId: suggestion.id, name: name.trim(), categoryId });
             lineItemsDispatch({ type: "remove_line_items", lineItemIds: [lineItemId] });
-            showSuccessToast(event.name, "Created Event");
+            // Correcting a hint's suggestion would only add a rule that the hint outranks.
+            const corrected = suggestion.source !== "event_hint" && (name.trim() !== suggestion.name || categoryId !== suggestion.category_id);
+            announceEvent(event.name, [{ source, responsible_party }], category, corrected);
         } catch (error) {
             showErrorToast(error);
         }
@@ -61,94 +68,103 @@ const EventSuggestionReview = React.memo(function EventSuggestionReview({ lineIt
     const reject = async () => {
         try {
             await rejectSuggestion.mutateAsync(suggestion.id);
-            lineItemsDispatch({ type: "dismiss_event_suggestion", lineItemId: lineItemId });
+            lineItemsDispatch({ type: "dismiss_event_suggestion", lineItemId });
         } catch (error) {
             showErrorToast(error);
         }
     };
 
     const isPending = acceptSuggestion.isPending || rejectSuggestion.isPending;
-    const content = (
-        <div className="flex flex-wrap items-center gap-2 border-l-2 border-primary/30 pl-2 xl:flex-nowrap" aria-label={`Suggested event for ${description}`}>
-            <span className={`flex shrink-0 items-center gap-1.5 text-xs ${mobile ? "basis-full" : ""}`}>
-                <CornerDownRight className="h-4 w-4 text-primary" aria-hidden="true" />
-                <span className="font-medium text-primary">Suggested event</span>
-                <span id={reasonId} className="max-w-48 truncate text-muted-foreground">{formatSuggestionSource(suggestion)}</span>
-            </span>
-            <Input
-                aria-label={`Suggested event title for ${description}`}
-                value={name}
-                onChange={event => setName(event.target.value)}
-                onKeyDown={event => {
-                    if (event.key === "Enter" && canAccept && !isPending) void accept();
-                }}
-                className={`h-9 min-w-0 bg-white ${mobile ? "basis-full" : "flex-1"}`}
-            />
-            <Select value={categoryId} onValueChange={setCategoryId} open={pickerOpen} onOpenChange={setPickerOpen} disabled={isPending}>
-                <SelectTrigger
-                    aria-label={`Suggested category for ${description}`}
-                    aria-describedby={reasonId}
-                    className={`h-9 bg-white ${mobile ? "min-w-0 flex-1" : "w-44 shrink-0"}`}
-                >
-                    <SelectValue placeholder="Choose a category">{categoryOptions.find(category => category.id === categoryId)?.name}</SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-white border">
-                    {/* A closed Select still renders its items, so mount them only while open; SelectValue labels the trigger. */}
-                    {pickerOpen && (
-                        <>
-                            {categoryStatus && <SelectItem value="__category_status" disabled>{categoryStatus}</SelectItem>}
-                            {categoryOptions.map(category => (
-                                <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>
-                            ))}
-                        </>
-                    )}
-                </SelectContent>
-            </Select>
-            <div className="ml-auto flex shrink-0 gap-2">
+    return (
+        <div role="group" aria-label={`Suggested event for ${description}`} className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {/* Narrow cards wrap the buttons below the summary rather than truncate the name */}
+            <div className="min-w-48 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-medium text-foreground">{name.trim() || "Untitled"}</span>
+                    <Badge className={`text-xs ${category ? "border bg-muted text-foreground" : "border-dashed bg-white text-muted-foreground"}`}>
+                        {category?.name ?? "Needs a category"}
+                    </Badge>
+                </div>
+                <p id={reasonId} className="truncate text-xs text-muted-foreground">Suggested · {formatSuggestionSource(suggestion)}</p>
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 <Button
-                    aria-label={`Create event from ${description}`}
+                    aria-label={`Accept suggestion for ${description}`}
+                    title={canAccept ? undefined : "Choose a category first"}
                     size="sm"
+                    variant="secondary"
                     onClick={() => void accept()}
                     disabled={!canAccept || isPending}
                 >
-                    {acceptSuggestion.isPending ? <Spinner size="sm" /> : "Create event"}
+                    {acceptSuggestion.isPending ? <Spinner size="sm" /> : "Accept"}
                 </Button>
+                <Popover open={editing} onOpenChange={setEditing}>
+                    <PopoverTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit suggestion for ${description}`} title="Edit" disabled={isPending}>
+                            <Pencil className="h-4 w-4" />
+                        </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-80 bg-white" aria-label={`Edit suggested event for ${description}`}>
+                        <form
+                            className="space-y-3"
+                            onSubmit={event => {
+                                event.preventDefault();
+                                if (canAccept && !isPending) void accept();
+                            }}
+                        >
+                            <div className="space-y-1">
+                                <Label htmlFor={nameId}>Event name</Label>
+                                <Input id={nameId} value={name} onChange={event => setName(event.target.value)} className="bg-white" />
+                            </div>
+                            <div className="space-y-1">
+                                <Label id={categoryLabelId}>Category</Label>
+                                <Select value={categoryId} onValueChange={setCategoryId}>
+                                    <SelectTrigger aria-labelledby={categoryLabelId} aria-describedby={reasonId} className="w-full bg-white">
+                                        <SelectValue placeholder="Choose a category">{category?.name}</SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent className="bg-white border">
+                                        {categoryStatus && <SelectItem value="__category_status" disabled>{categoryStatus}</SelectItem>}
+                                        {categoryOptions.map(option => (
+                                            <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="flex justify-end gap-2 pt-1">
+                                <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>Done</Button>
+                                <Button type="submit" size="sm" disabled={!canAccept || isPending}>Create event</Button>
+                            </div>
+                        </form>
+                    </PopoverContent>
+                </Popover>
                 <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
                     aria-label={`Dismiss suggestion for ${description}`}
-                    size="sm"
-                    variant="secondary"
+                    title="Dismiss"
                     onClick={() => void reject()}
                     disabled={isPending}
                 >
-                    Dismiss
+                    <X className="h-4 w-4" />
                 </Button>
             </div>
         </div>
     );
-
-    return mobile ? content : (
-        <TableRow data-testid={`event-suggestion-${lineItemId}`} className="bg-muted/30 hover:bg-muted/30">
-            <TableCell colSpan={7} className="px-3 py-2 md:px-4">{content}</TableCell>
-        </TableRow>
-    );
 });
 
-const MobileLineItemCard = React.memo(function MobileLineItemCard({ lineItem, isChecked, onToggle }: { lineItem: LineItemInterface; isChecked: boolean; onToggle: (lineItemId: string) => void }) {
-    const amountStatus: 'success' | 'warning' = lineItem.amount < 0 ? 'success' : 'warning';
-    const detailPath = `/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/")}`;
-
-    return (
-        <LineItemCard
-            lineItem={lineItem}
-            showCheckBox={true}
-            isChecked={isChecked}
-            handleToggle={() => onToggle(lineItem.id)}
-            amountStatus={amountStatus}
-            detailPath={detailPath}
-            hasAttachedContent={!!lineItem.event_suggestion}
+function suggestionFor(lineItem: LineItemInterface) {
+    return lineItem.event_suggestion
+        ? <EventSuggestionReview
+            key={lineItem.event_suggestion.id}
+            lineItemId={lineItem.id}
+            description={lineItem.description}
+            source={lineItem.source}
+            responsible_party={lineItem.responsible_party}
+            suggestion={lineItem.event_suggestion}
         />
-    );
-});
+        : null;
+}
 
 export default function LineItemsToReviewPage() {
     const [eventModalShow, setEventModalShow] = useState(false);
@@ -308,21 +324,15 @@ export default function LineItemsToReviewPage() {
                             <div className="p-4 text-center text-semantic-error">Unable to display review transactions.</div>
                         ) : visibleLineItems.length > 0 ? (
                             visibleLineItems.map(lineItem => (
-                                <div
+                                <LineItemCard
                                     key={lineItem.id}
-                                    className={lineItem.event_suggestion ? "m-2 overflow-hidden rounded-lg border border-primary/20 bg-muted/30" : undefined}
-                                >
-                                    <MobileLineItemCard
-                                        lineItem={lineItem}
-                                        isChecked={!!lineItem.isSelected}
-                                        onToggle={handleToggle}
-                                    />
-                                    {lineItem.event_suggestion && (
-                                        <div className="border-t border-primary/15 px-3 py-2">
-                                            <EventSuggestionReview key={lineItem.event_suggestion.id} lineItemId={lineItem.id} description={lineItem.description} suggestion={lineItem.event_suggestion} mobile />
-                                        </div>
-                                    )}
-                                </div>
+                                    lineItem={lineItem}
+                                    showCheckBox={true}
+                                    isChecked={!!lineItem.isSelected}
+                                    handleToggle={() => handleToggle(lineItem.id)}
+                                    detailPath={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/")}`}
+                                    suggestion={suggestionFor(lineItem)}
+                                />
                             ))
                         ) : allLineItems.length > 0 && hasFilters ? (
                             <div className="space-y-3 p-4 text-center text-muted-foreground">
@@ -350,9 +360,8 @@ export default function LineItemsToReviewPage() {
                             <TableRow>
                                 <TableHead>Select</TableHead>
                                 <TableHead>Date</TableHead>
-                                <TableHead>Payment Method</TableHead>
-                                <TableHead>Description</TableHead>
-                                <TableHead>Party</TableHead>
+                                <TableHead>Transaction</TableHead>
+                                <TableHead>Suggested event</TableHead>
                                 <TableHead className="text-right">Amount</TableHead>
                                 <TableHead className="w-12 text-right">Actions</TableHead>
                             </TableRow>
@@ -360,39 +369,35 @@ export default function LineItemsToReviewPage() {
                         <TableBody>
                             {isPending ? (
                                 <TableRow>
-                                    <TableCell colSpan={7} className="text-center py-8">
+                                    <TableCell colSpan={6} className="text-center py-8">
                                         <Spinner size="md" className="text-muted-foreground mx-auto" />
                                     </TableCell>
                                 </TableRow>
                             ) : error ? (
-                                <TableRow><TableCell colSpan={7} className="text-center text-semantic-error">Unable to display review transactions.</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={6} className="text-center text-semantic-error">Unable to display review transactions.</TableCell></TableRow>
                             ) : visibleLineItems.length > 0 ? (
                                 visibleLineItems.map(lineItem => (
-                                    <React.Fragment key={lineItem.id}>
-                                        <LineItem
-                                            lineItem={lineItem}
-                                            showCheckBox={true}
-                                            isChecked={!!lineItem.isSelected}
-                                            onToggle={handleToggle}
-                                            detailPath={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/")}`}
-                                            hasAttachedContent={!!lineItem.event_suggestion}
-                                        />
-                                        {lineItem.event_suggestion && (
-                                            <EventSuggestionReview key={lineItem.event_suggestion.id} lineItemId={lineItem.id} description={lineItem.description} suggestion={lineItem.event_suggestion} />
-                                        )}
-                                    </React.Fragment>
+                                    <LineItem
+                                        key={lineItem.id}
+                                        lineItem={lineItem}
+                                        showCheckBox={true}
+                                        isChecked={!!lineItem.isSelected}
+                                        onToggle={handleToggle}
+                                        detailPath={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/")}`}
+                                        suggestion={suggestionFor(lineItem)}
+                                    />
                                 ))
                             ) : allLineItems.length > 0 && hasFilters ? (
                                 <TableRow>
-                                    <TableCell colSpan={7} className="text-center text-muted-foreground">
+                                    <TableCell colSpan={6} className="text-center text-muted-foreground">
                                         <div className="flex flex-col items-center gap-3"><span>No matching transactions</span><Button type="button" variant="secondary" size="sm" onClick={() => { setSearch(""); setPaymentMethod("All"); setStartDate(""); setEndDate(""); }}>Clear filters</Button></div>
                                     </TableCell>
                                 </TableRow>
                             ) : allLineItems.length === 0 ? (
-                                <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">All caught up</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">All caught up</TableCell></TableRow>
                             ) : (
                                 <TableRow>
-                                    <TableCell colSpan={7} className="text-center text-muted-foreground">
+                                    <TableCell colSpan={6} className="text-center text-muted-foreground">
                                         No matching transactions
                                     </TableCell>
                                 </TableRow>

@@ -64,12 +64,10 @@ describe('LineItem', () => {
             );
 
             const cells = screen.getAllByRole('cell');
-            expect(cells).toHaveLength(6); // checkbox + 5 data cells
+            expect(cells).toHaveLength(4); // checkbox + 3 data cells
             expect(cells[1]).toHaveTextContent('Jan 1, 2022');
-            expect(cells[2]).toHaveTextContent('credit_card');
-            expect(cells[3]).toHaveTextContent('Test transaction');
-            expect(cells[4]).toHaveTextContent('Test Store');
-            expect(cells[5]).toHaveTextContent('$50.00');
+            expect(cells[2]).toHaveTextContent('Test transactioncredit_card•Test Store');
+            expect(cells[3]).toHaveTextContent('$50.00');
         });
 
         it('table cells are rendered without checkbox column when showCheckBox is false', () => {
@@ -78,12 +76,31 @@ describe('LineItem', () => {
             );
 
             const cells = screen.getAllByRole('cell');
-            expect(cells).toHaveLength(5); // 5 data cells only
+            expect(cells).toHaveLength(3);
             expect(cells[0]).toHaveTextContent('Jan 1, 2022');
-            expect(cells[1]).toHaveTextContent('credit_card');
-            expect(cells[2]).toHaveTextContent('Test transaction');
-            expect(cells[3]).toHaveTextContent('Test Store');
-            expect(cells[4]).toHaveTextContent('$50.00');
+            expect(cells[1]).toHaveTextContent('Test transactioncredit_card•Test Store');
+            expect(cells[2]).toHaveTextContent('$50.00');
+        });
+
+        it('bank transactions lead with the merchant name and show the statement text as detail', () => {
+            render(
+                <table><tbody><LineItem lineItem={{ ...mockLineItem, source: 'stripe_api', description: 'WHOLEFDS #123', responsible_party: 'Whole Foods' }} /></tbody></table>
+            );
+
+            expect(screen.getAllByRole('cell')[1]).toHaveTextContent('Whole Foodscredit_card•WHOLEFDS #123');
+        });
+
+        it('a suggestion column is rendered between the transaction and the amount, even when empty', () => {
+            const { rerender } = render(
+                <table><tbody><LineItem lineItem={mockLineItem} suggestion={<span>Suggested Coffee</span>} /></tbody></table>
+            );
+            expect(screen.getAllByRole('cell')[2]).toHaveTextContent('Suggested Coffee');
+
+            rerender(<table><tbody><LineItem lineItem={mockLineItem} suggestion={null} /></tbody></table>);
+            const cells = screen.getAllByRole('cell');
+            expect(cells).toHaveLength(4);
+            expect(cells[2]).toHaveTextContent('');
+            expect(cells[3]).toHaveTextContent('$50.00');
         });
 
         it('renders the view details action in a dedicated actions cell', () => {
@@ -95,10 +112,10 @@ describe('LineItem', () => {
             const amountCell = screen.getByText('$50.00').closest('td');
             const actionsCell = screen.getByRole('link', { name: 'View details for Test transaction' }).closest('td');
 
-            expect(cells).toHaveLength(6);
+            expect(cells).toHaveLength(4);
             expect(amountCell).not.toBe(actionsCell);
-            expect(cells[4]).toBe(amountCell);
-            expect(cells[5]).toBe(actionsCell);
+            expect(cells[2]).toBe(amountCell);
+            expect(cells[3]).toBe(actionsCell);
         });
     });
 
@@ -313,9 +330,9 @@ describe('LineItem', () => {
                 <table><tbody><LineItem lineItem={emptyFieldsLineItem} /></tbody></table>
             );
 
-            // Should render empty cells without errors
             const cells = screen.getAllByRole('cell');
-            expect(cells).toHaveLength(5);
+            expect(cells).toHaveLength(3);
+            expect(cells[1]).toHaveTextContent(/^credit_card$/);
         });
     });
 

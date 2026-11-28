@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { useLineItems, useLineItemsDispatch } from '../../contexts/LineItemsContext';
 import defaultNameCleanup from '../../utils/stringHelpers';
-import { mockAxiosInstance, render, screen, waitFor } from '../../utils/test-utils';
+import { mockAxiosInstance, render, screen, waitFor, within } from '../../utils/test-utils';
 import CreateEventModal from '../CreateEventModal';
 
 // Mock the string helpers first, before any other mocks or imports
@@ -11,6 +11,7 @@ jest.mock('../../utils/stringHelpers', () => ({
     __esModule: true,
     default: jest.fn((str) => str), // just return the string as-is
     formatSuggestionSource: jest.requireActual('../../utils/stringHelpers').formatSuggestionSource,
+    transactionText: jest.requireActual('../../utils/stringHelpers').transactionText,
 }));
 
 // Mock Sonner toast with all methods
@@ -222,7 +223,7 @@ describe('CreateEventModal', () => {
             expect(screen.getByText('Category')).toBeInTheDocument();
             expect(screen.getByText('Tags')).toBeInTheDocument();
             expect(screen.getByText('Override Date (optional)')).toBeInTheDocument();
-            expect(screen.getByText('Duplicate Transaction')).toBeInTheDocument();
+            expect(screen.getByText('Same purchase recorded twice')).toBeInTheDocument();
         });
 
         it('form content flexes and scrolls inside the modal', () => {
@@ -849,7 +850,7 @@ describe('CreateEventModal', () => {
             expect(screen.getByText('Category')).toBeInTheDocument();
             expect(screen.getByText('Tags')).toBeInTheDocument();
             expect(screen.getByText('Override Date (optional)')).toBeInTheDocument();
-            expect(screen.getByText('Duplicate Transaction')).toBeInTheDocument();
+            expect(screen.getByText('Same purchase recorded twice')).toBeInTheDocument();
         });
 
         it('proper button labels are present', () => {
@@ -1115,6 +1116,88 @@ describe('CreateEventModal', () => {
             });
 
             expect(screen.queryByRole('option')).not.toBeInTheDocument();
+        });
+    });
+
+    describe('Selected transactions and missing fields', () => {
+        it('the selected transactions are listed with their dates and amounts', () => {
+            render(<CreateEventModal show={true} onHide={mockOnHide} />);
+
+            const items = within(screen.getByRole('list', { name: 'Selected transactions' })).getAllByRole('listitem');
+            expect(items.map(item => item.textContent)).toEqual([
+                'Test transaction 1Jan 1, 2022 · $50.00',
+                'Test transaction 2Jan 1, 2022 · $100.00',
+            ]);
+        });
+
+        it('the create button says what is still missing', async () => {
+            render(<CreateEventModal show={true} onHide={mockOnHide} />);
+
+            await userEvent.clear(screen.getByLabelText('Event Name'));
+            expect(screen.getByText('Add an event name')).toBeInTheDocument();
+            await userEvent.type(screen.getByLabelText('Event Name'), 'Dinner');
+            expect(screen.getByText('Choose a category')).toBeInTheDocument();
+            await userEvent.click(screen.getByRole('combobox', { name: /category/i }));
+            await userEvent.click(screen.getByRole('option', { name: 'Dining' }));
+
+            expect(screen.queryByText('Choose a category')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /create event/i })).toBeEnabled();
+        });
+    });
+
+    describe('Rule offer', () => {
+        const bankLineItem = { ...mockLineItems[0], source: 'stripe_api', responsible_party: 'Whole Foods', description: 'WHOLEFDS #123' };
+        const stripePrefill = {
+            name: 'Whole Foods', category: 'Groceries', category_id: 'cat_groceries',
+            source: 'stripe_personal_finance', matched_hint_id: null, matched_hint_name: null, source_metadata: null,
+        };
+
+        async function createEventInCategory(category: string) {
+            render(<CreateEventModal show={true} onHide={mockOnHide} />);
+            await userEvent.click(screen.getByRole('combobox', { name: /category/i }));
+            await userEvent.click(screen.getByRole('option', { name: category }));
+            await userEvent.click(screen.getByRole('button', { name: /create event/i }));
+            const { toast } = require('sonner');
+            await waitFor(() => expect(toast.success).toHaveBeenCalled());
+            return toast.success.mock.calls[0];
+        }
+
+        it('correcting the suggestion for one bank transaction offers a rule that suggests the same next time', async () => {
+            mockAxiosInstance.post.mockResolvedValue({ data: { name: 'Whole Foods', data: {} } });
+            mockUseLineItems.mockReturnValue({ lineItems: [{ ...bankLineItem, isSelected: true }], isPending: false });
+            mockUseEvaluateEventHints.mockReturnValue({ data: stripePrefill, isLoading: false, isError: false });
+
+            const [title, options] = await createEventInCategory('Dining');
+
+            expect(title).toBe('Created Event');
+            expect(options.description).toBe('Whole Foods in Dining. Always file Whole Foods this way?');
+            expect(options.action.label).toBe('Create rule');
+            await act(async () => options.action.onClick());
+            expect(mockAxiosInstance.post).toHaveBeenLastCalledWith('api/event-hints', {
+                name: 'Whole Foods',
+                cel_expression: 'responsible_party == "Whole Foods"',
+                prefill_name: 'Whole Foods',
+                prefill_category_id: 'cat_dining',
+            });
+        });
+
+        it('accepting the suggestion unchanged does not offer a rule', async () => {
+            mockAxiosInstance.post.mockResolvedValue({ data: { name: 'Whole Foods' } });
+            mockUseLineItems.mockReturnValue({ lineItems: [{ ...bankLineItem, isSelected: true }], isPending: false });
+            mockUseEvaluateEventHints.mockReturnValue({ data: stripePrefill, isLoading: false, isError: false });
+
+            const [, options] = await createEventInCategory('Groceries');
+
+            expect(options).toEqual({ description: 'Whole Foods', action: undefined, duration: 3500 });
+        });
+
+        it('a Venmo payment is not offered a rule because its party is a person', async () => {
+            mockAxiosInstance.post.mockResolvedValue({ data: { name: 'Dinner' } });
+            mockUseLineItems.mockReturnValue({ lineItems: [{ ...bankLineItem, source: 'venmo_api', responsible_party: 'Priya', isSelected: true }], isPending: false });
+
+            const [, options] = await createEventInCategory('Dining');
+
+            expect(options).toEqual({ description: 'Dinner', action: undefined, duration: 3500 });
         });
     });
 });

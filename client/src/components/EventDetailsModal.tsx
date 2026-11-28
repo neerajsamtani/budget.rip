@@ -61,16 +61,14 @@ export function ViewEventContent({ event, lineItemsForEvent, isLoadingLineItemsF
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
-                  <TableHead>Payment Method</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Name</TableHead>
+                  <TableHead>Transaction</TableHead>
                   <TableHead>Amount</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoadingLineItemsForEvent ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="p-8 text-center">
+                    <TableCell colSpan={3} className="p-8 text-center">
                       <div className="flex justify-center items-center w-full">
                         <Spinner size="sm" />
                       </div>

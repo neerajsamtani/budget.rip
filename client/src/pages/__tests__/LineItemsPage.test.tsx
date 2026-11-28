@@ -127,12 +127,7 @@ describe('LineItemsPage', () => {
             render(<LineItemsPage />);
 
             await waitFor(() => {
-                expect(screen.getByText('Date')).toBeInTheDocument();
-                expect(screen.getByText('Payment Method')).toBeInTheDocument();
-                expect(screen.getByText('Description')).toBeInTheDocument();
-                expect(screen.getByText('Party')).toBeInTheDocument();
-                expect(screen.getByText('Amount')).toBeInTheDocument();
-                expect(screen.getByText('Actions')).toBeInTheDocument();
+                expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Date', 'Transaction', 'Amount', 'Actions']);
             });
         });
 
@@ -363,7 +358,7 @@ describe('LineItemsPage', () => {
 
             await waitFor(() => {
                 const headers = screen.getAllByRole('columnheader');
-                expect(headers).toHaveLength(6); // Date, Payment Method, Description, Name, Amount, Actions
+                expect(headers).toHaveLength(4);
             });
         });
     });

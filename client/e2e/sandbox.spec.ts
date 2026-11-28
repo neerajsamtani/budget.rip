@@ -4,6 +4,8 @@ import { logIn } from './helpers'
 // Data comes from server/sandbox/data.py
 
 async function reviewCount(page: Page): Promise<number> {
+  // The count reads "0 of 0" until the list has loaded
+  await expect(page.getByRole('checkbox').first()).toBeVisible()
   const text = await page.getByText(/^\d+ of \d+ to review$/).textContent()
   return Number(text?.split(' ')[0])
 }
@@ -36,24 +38,39 @@ test('a line item grouped into an event leaves the review list and appears on th
 })
 
 test('stripe classifications suggest the merchant name and mapped category', async ({ page }) => {
-  const suggestion = page.getByLabel("Suggested event for TRADER JOE'S #552").first()
+  const suggestion = page.getByRole('group', { name: "Suggested event for TRADER JOE'S #552" }).first()
 
-  await expect(suggestion.getByText('Stripe: Groceries')).toBeVisible()
-  await expect(suggestion.getByRole('textbox')).toHaveValue("Trader Joe's")
-  await expect(suggestion.getByRole('combobox')).toHaveText('Groceries')
+  await expect(suggestion).toContainText("Trader Joe'sGroceries")
+  await expect(suggestion.getByText('Suggested · Stripe: Groceries')).toBeVisible()
 })
 
 test('an event hint suggestion becomes an event in one click', async ({ page }) => {
   const before = await reviewCount(page)
-  const suggestion = page.getByLabel('Suggested event for SPOTIFY USA')
-  await expect(suggestion.getByText('Hint: Spotify subscription')).toBeVisible()
-  await expect(suggestion.getByRole('textbox')).toHaveValue('Spotify')
-  await expect(suggestion.getByRole('combobox')).toHaveText('Subscription')
+  const suggestion = page.getByRole('group', { name: 'Suggested event for SPOTIFY USA' })
+  await expect(suggestion.getByText('Suggested · Hint: Spotify subscription')).toBeVisible()
+  await expect(suggestion).toContainText('SpotifySubscription')
 
-  await suggestion.getByRole('button', { name: 'Create event from SPOTIFY USA' }).click()
+  await suggestion.getByRole('button', { name: 'Accept suggestion for SPOTIFY USA' }).click()
 
   await expect(page.getByText(`${before - 1} of ${before - 1} to review`)).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Select SPOTIFY USA' })).toHaveCount(0)
+})
+
+test('correcting a bank suggestion offers a rule that is saved as an event hint', async ({ page }) => {
+  await page.getByRole('button', { name: "Edit suggestion for TRADER JOE'S #552" }).first().click()
+  const editor = page.getByRole('dialog', { name: "Edit suggested event for TRADER JOE'S #552" })
+  await editor.getByRole('textbox', { name: 'Event name' }).fill('Weekly groceries')
+  await editor.getByRole('button', { name: 'Create event' }).click()
+
+  await expect(page.getByText("Weekly groceries in Groceries. Always file Trader Joe's this way?")).toBeVisible()
+  await page.getByRole('button', { name: 'Create rule' }).click()
+  await expect(page.getByText('Rule created')).toBeVisible()
+
+  // The toast covers the navigation links, so go straight to the page
+  await page.goto('/settings')
+  await page.getByRole('tab', { name: 'Event Hints' }).click()
+  const rule = page.getByRole('row').filter({ hasText: `responsible_party == "Trader Joe's"` })
+  await expect(rule).toContainText('Weekly groceries (Groceries)')
 })
 
 test('refreshing data pulls from every fake provider without duplicating line items', async ({ page }) => {

@@ -858,8 +858,8 @@ describe('LineItemsContext', () => {
                     <LineItemsToReviewPage />
                 </LineItemsProvider>
             );
-            const categoryPicker = await screen.findByRole('combobox', { name: /suggested category/i });
-            await waitFor(() => expect(categoryPicker).toHaveTextContent('Dining'));
+            const suggestion = await screen.findByRole('group', { name: /suggested event/i });
+            await waitFor(() => expect(suggestion).toHaveTextContent('Dining'));
             useCategories.mockClear();
 
             const checkboxes = within(screen.getByRole('table')).getAllByRole('checkbox');

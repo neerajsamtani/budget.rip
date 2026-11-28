@@ -10,9 +10,10 @@ import { LineItemInterface, useLineItems, useLineItemsDispatch } from "../contex
 import { EventHintSuggestion, useCategories, useCreateEvent, useEvaluateEventHints, useTags } from '../hooks/useApi';
 import { useField } from '../hooks/useField';
 import { calculateEventTotal } from '../utils/eventHelpers';
-import { CurrencyFormatter } from '../utils/formatters';
-import defaultNameCleanup, { formatSuggestionSource } from '../utils/stringHelpers';
-import { showErrorToast, showSuccessToast } from '../utils/toast-helpers';
+import { useEventCreatedToast } from '../hooks/useEventCreatedToast';
+import { CurrencyFormatter, DateFormatter } from '../utils/formatters';
+import defaultNameCleanup, { formatSuggestionSource, transactionText } from '../utils/stringHelpers';
+import { showErrorToast } from '../utils/toast-helpers';
 import { Option } from './Autocomplete';
 import { Tag, TagsField } from './TagsField';
 import { Spinner } from './ui/spinner';
@@ -42,6 +43,7 @@ function CreateEventModalContent({
 }: CreateEventModalContentProps) {
   const createEventMutation = useCreateEvent();
   const lineItemsDispatch = useLineItemsDispatch();
+  const announceEvent = useEventCreatedToast();
 
   // Form fields initialize with props - when parent changes the key, this component
   // remounts with fresh state using the new initial values
@@ -73,7 +75,10 @@ function CreateEventModalContent({
     setTags(tags.filter(tag => tag.id !== tagId));
   };
 
-  const disableSubmit = name.value === "" || category.value === "" || category.value === "All" || selectedLineItemIds.length === 0;
+  const disableReason = selectedLineItemIds.length === 0 ? "Select transactions to group"
+    : name.value === "" ? "Add an event name"
+    : category.value === "" || category.value === "All" ? "Choose a category"
+    : "";
 
   const total = React.useMemo(() => {
     return calculateEventTotal(selectedLineItems, isDuplicateTransaction.value);
@@ -92,7 +97,9 @@ function CreateEventModalContent({
     try {
       const response = await createEventMutation.mutateAsync(newEvent) as { name?: string };
       lineItemsDispatch({ type: "remove_line_items", lineItemIds: selectedLineItemIds });
-      showSuccessToast(response.name || newEvent.name, "Created Event");
+      // Correcting a hint's prefill would only add a rule that the hint outranks.
+      const corrected = suggestion?.source !== 'event_hint' && (newEvent.name !== suggestion?.name || newEvent.category !== suggestion?.category);
+      announceEvent(response.name || newEvent.name, selectedLineItems, categories.find(cat => cat.name === newEvent.category), corrected);
     } catch (error) {
       showErrorToast(error);
     }
@@ -117,6 +124,17 @@ function CreateEventModalContent({
     return (
       <>
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-1 pt-4 pb-4 -mx-1">
+          <ul aria-label="Selected transactions" className="max-h-36 divide-y overflow-y-auto rounded-lg border text-sm">
+            {selectedLineItems.map(lineItem => (
+              <li key={lineItem.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="min-w-0 truncate text-foreground">{transactionText(lineItem).title}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  {DateFormatter.format(lineItem.date * 1000)} · {CurrencyFormatter.format(lineItem.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+
           <div className="space-y-3">
             <Label htmlFor="event-name" className="text-sm font-medium text-foreground">
               Event Name
@@ -169,35 +187,40 @@ function CreateEventModalContent({
             onAddTag={handleTagSelect}
           />
 
-          <div className="space-y-3">
-            <Label htmlFor="override-date-input" className="text-sm font-medium text-foreground">
-              Override Date (optional)
-            </Label>
-            <Input
-              id="override-date-input"
-              type={date.type}
-              value={date.value}
-              onChange={date.onChange}
-              className="w-full"
-            />
-          </div>
+          <details className="group rounded-lg border">
+            <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium text-foreground">More options</summary>
+            <div className="space-y-6 border-t p-4">
+              <div className="space-y-3">
+                <Label htmlFor="override-date-input" className="text-sm font-medium text-foreground">
+                  Override Date (optional)
+                </Label>
+                <Input
+                  id="override-date-input"
+                  type={date.type}
+                  value={date.value}
+                  onChange={date.onChange}
+                  className="w-full"
+                />
+              </div>
 
-          <div className="flex items-center space-x-3 p-4 bg-muted rounded-lg">
-            <Checkbox
-              id="duplicate-transaction"
-              checked={isDuplicateTransaction.value}
-              onCheckedChange={() => isDuplicateTransaction.setCustomValue(!isDuplicateTransaction.value)}
-              className="border-primary data-[state=checked]:bg-primary"
-            />
-            <div className="space-y-1">
-              <Label htmlFor="duplicate-transaction" className="text-sm font-medium text-foreground cursor-pointer">
-                Duplicate Transaction
-              </Label>
-              <Body className="text-muted-foreground text-xs">
-                Check this if the transaction amount is double what it should be
-              </Body>
+              <div className="flex items-start space-x-3">
+                <Checkbox
+                  id="duplicate-transaction"
+                  checked={isDuplicateTransaction.value}
+                  onCheckedChange={() => isDuplicateTransaction.setCustomValue(!isDuplicateTransaction.value)}
+                  className="mt-0.5 border-primary data-[state=checked]:bg-primary"
+                />
+                <div className="space-y-1">
+                  <Label htmlFor="duplicate-transaction" className="text-sm font-medium text-foreground cursor-pointer">
+                    Same purchase recorded twice
+                  </Label>
+                  <Body className="text-muted-foreground text-xs">
+                    Count one transaction's amount instead of adding them up
+                  </Body>
+                </div>
+              </div>
             </div>
-          </div>
+          </details>
         </div>
 
         <div className={`flex shrink-0 pt-4 border-t border-muted ${isMobile ? "flex-col gap-3" : "items-center justify-between"}`}>
@@ -206,13 +229,14 @@ function CreateEventModalContent({
               Total: <span className="text-primary font-semibold">{CurrencyFormatter.format(total)}</span>
             </Body>
           </div>
-          <div className={`flex gap-3 ${isMobile ? "flex-col" : ""}`}>
+          <div className={`flex gap-3 ${isMobile ? "flex-col" : "items-center"}`}>
+            {disableReason && <p className="text-sm text-muted-foreground">{disableReason}</p>}
             <Button onClick={onClose} variant="secondary" className={isMobile ? "w-full" : "min-w-[100px]"}>
               Cancel
             </Button>
             <Button
               onClick={createEvent}
-              disabled={disableSubmit}
+              disabled={!!disableReason}
               className={isMobile ? "w-full" : "min-w-[100px]"}
             >
               Create Event
@@ -275,7 +299,7 @@ export default function CreateEventModal({ show, onHide }: { show: boolean, onHi
   const isMobile = useIsMobile();
   const dialogClassName = isMobile
     ? "h-[calc(100dvh-1rem)] overflow-hidden pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-    : "w-full !max-w-[42rem]";
+    : "flex w-full !max-w-[42rem] flex-col overflow-hidden";
 
   return (
     <ResponsiveDialog open={show} onOpenChange={onHide} className={dialogClassName}>

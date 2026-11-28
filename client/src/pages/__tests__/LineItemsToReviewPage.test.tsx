@@ -2,7 +2,7 @@ import { fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { useLineItems } from '../../contexts/LineItemsContext';
-import { render, screen, setViewportWidth, waitFor } from '../../utils/test-utils';
+import { render, screen, setViewportWidth, waitFor, within } from '../../utils/test-utils';
 import LineItemsToReviewPage from '../LineItemsToReviewPage';
 
 // Mock the context
@@ -32,6 +32,10 @@ jest.mock('../../hooks/useApi', () => ({
         isPending: false,
     }),
     useCategories: () => mockUseCategories(),
+}));
+const mockAnnounceEvent = jest.fn();
+jest.mock('../../hooks/useEventCreatedToast', () => ({
+    useEventCreatedToast: () => mockAnnounceEvent,
 }));
 const mockCategories = {
     data: [
@@ -90,9 +94,10 @@ jest.mock('../../components/LineItem', () => {
         onToggle?: (lineItemId: string) => void;
         handleToggle?: () => void;
         amountStatus?: string;
+        suggestion?: React.ReactNode;
     }
 
-    const MockLineItem = function ({ lineItem, showCheckBox, onToggle }: MockLineItemProps) {
+    const MockLineItem = function ({ lineItem, showCheckBox, onToggle, suggestion }: MockLineItemProps) {
         return (
             <tr data-testid={`line-item-${lineItem.id}`}>
                 <td>{showCheckBox ? <button role="checkbox" aria-checked="false" data-testid={`toggle-${lineItem.id}`} onKeyDown={(event) => event.preventDefault()} onClick={() => onToggle?.(lineItem.id)}>Checkbox</button> : 'No Checkbox'}</td>
@@ -101,15 +106,17 @@ jest.mock('../../components/LineItem', () => {
                 <td>{lineItem.description || ''}</td>
                 <td>{lineItem.responsible_party || ''}</td>
                 <td>${(lineItem.amount || 0).toFixed(2)}</td>
+                {suggestion !== undefined && <td>{suggestion}</td>}
             </tr>
         );
     };
     // Export LineItemCard for mobile view
-    const MockLineItemCard = function ({ lineItem }: MockLineItemProps) {
+    const MockLineItemCard = function ({ lineItem, suggestion }: MockLineItemProps) {
         return (
             <div data-testid={`line-item-card-${lineItem.id}`}>
                 <span>{lineItem.description || ''}</span>
                 <span>${(lineItem.amount || 0).toFixed(2)}</span>
+                {suggestion}
             </div>
         );
     };
@@ -220,6 +227,8 @@ describe('LineItemsToReviewPage', () => {
         };
         const stripeLineItem = {
             ...mockLineItems[0],
+            source: 'stripe_api',
+            responsible_party: 'Whole Foods',
             event_suggestion: {
                 id: 'es_2',
                 name: 'Whole Foods',
@@ -231,18 +240,64 @@ describe('LineItemsToReviewPage', () => {
             },
         };
 
-        it('accepts a suggestion with an edited event title', async () => {
+        const suggestionGroup = (lineItem: { description: string }) => screen.getByRole('group', { name: `Suggested event for ${lineItem.description}` });
+        async function openEditor(lineItem: { description: string }) {
+            await userEvent.click(screen.getByRole('button', { name: `Edit suggestion for ${lineItem.description}` }));
+            return screen.getByRole('dialog', { name: `Edit suggested event for ${lineItem.description}` });
+        }
+
+        it('a suggestion shows its event name, category and why it was suggested', () => {
+            mockUseLineItems.mockReturnValue({ lineItems: [suggestedLineItem], isPending: false });
+            render(<LineItemsToReviewPage />);
+
+            expect(suggestionGroup(suggestedLineItem)).toHaveTextContent('SpotifySubscriptionSuggested · Hint: Spotify purchases');
+        });
+
+        it('accepting a suggestion creates its event and removes the line item', async () => {
+            mockUseLineItems.mockReturnValue({ lineItems: [suggestedLineItem], isPending: false });
+            render(<LineItemsToReviewPage />);
+
+            await userEvent.click(screen.getByRole('button', { name: `Accept suggestion for ${suggestedLineItem.description}` }));
+
+            await waitFor(() => {
+                expect(mockAcceptSuggestion).toHaveBeenCalledWith({ suggestionId: 'es_1', name: 'Spotify', categoryId: 'cat_subscription' });
+                expect(mockDispatch).toHaveBeenCalledWith({ type: 'remove_line_items', lineItemIds: ['1'] });
+            });
+        });
+
+        it('a suggestion accepted from the editor uses the edited event name', async () => {
             mockAcceptSuggestion.mockResolvedValue({ name: 'Monthly Spotify' });
             mockUseLineItems.mockReturnValue({ lineItems: [suggestedLineItem], isPending: false });
             render(<LineItemsToReviewPage />);
 
-            const titleInput = screen.getByRole('textbox', { name: /suggested event title/i });
-            await userEvent.clear(titleInput);
-            await userEvent.type(titleInput, 'Monthly Spotify');
-            await userEvent.click(screen.getByRole('button', { name: /create event from/i }));
+            const editor = await openEditor(suggestedLineItem);
+            const nameInput = within(editor).getByRole('textbox', { name: 'Event name' });
+            await userEvent.clear(nameInput);
+            await userEvent.type(nameInput, 'Monthly Spotify');
+            await userEvent.click(within(editor).getByRole('button', { name: 'Create event' }));
 
             await waitFor(() => {
                 expect(mockAcceptSuggestion).toHaveBeenCalledWith({ suggestionId: 'es_1', name: 'Monthly Spotify', categoryId: 'cat_subscription' });
+                expect(mockDispatch).toHaveBeenCalledWith({ type: 'remove_line_items', lineItemIds: ['1'] });
+            });
+        });
+
+        it('edits closed with Done stay in the suggestion until it is accepted', async () => {
+            mockAcceptSuggestion.mockResolvedValue({ name: 'Whole Foods' });
+            mockUseLineItems.mockReturnValue({ lineItems: [stripeLineItem], isPending: false });
+            render(<LineItemsToReviewPage />);
+
+            const editor = await openEditor(stripeLineItem);
+            await userEvent.click(within(editor).getByRole('combobox', { name: 'Category' }));
+            await userEvent.click(screen.getByRole('option', { name: 'Dining' }));
+            await userEvent.click(within(editor).getByRole('button', { name: 'Done' }));
+
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+            expect(suggestionGroup(stripeLineItem)).toHaveTextContent('Whole FoodsDining');
+            await userEvent.click(screen.getByRole('button', { name: `Accept suggestion for ${stripeLineItem.description}` }));
+
+            await waitFor(() => {
+                expect(mockAcceptSuggestion).toHaveBeenCalledWith({ suggestionId: 'es_2', name: 'Whole Foods', categoryId: 'cat_dining' });
                 expect(mockDispatch).toHaveBeenCalledWith({ type: 'remove_line_items', lineItemIds: ['1'] });
             });
         });
@@ -260,23 +315,14 @@ describe('LineItemsToReviewPage', () => {
             expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'remove_line_items', lineItemIds: ['1'] });
         });
 
-        it('explicitly connects the suggestion to its line item', () => {
-            mockUseLineItems.mockReturnValue({ lineItems: [suggestedLineItem], isPending: false });
-            render(<LineItemsToReviewPage />);
-
-            expect(screen.getByLabelText(`Suggested event for ${suggestedLineItem.description}`)).toHaveTextContent('Suggested event');
-            const categorySelect = screen.getByRole('combobox', { name: `Suggested category for ${suggestedLineItem.description}` });
-            expect(categorySelect).toHaveTextContent('Subscription');
-            expect(categorySelect).toHaveAccessibleDescription('Hint: Spotify purchases');
-        });
-
-        it('explains that Stripe suggested the category', () => {
+        it('the category picker explains that Stripe suggested the category', async () => {
             mockUseLineItems.mockReturnValue({ lineItems: [stripeLineItem], isPending: false });
             render(<LineItemsToReviewPage />);
 
-            const categorySelect = screen.getByRole('combobox', { name: /suggested category/i });
+            const editor = await openEditor(stripeLineItem);
+            const categorySelect = within(editor).getByRole('combobox', { name: 'Category' });
             expect(categorySelect).toHaveTextContent('Groceries');
-            expect(categorySelect).toHaveAccessibleDescription('Stripe: Groceries');
+            expect(categorySelect).toHaveAccessibleDescription('Suggested · Stripe: Groceries');
         });
 
         it('a suggestion whose category was deleted needs a category before it can be accepted', async () => {
@@ -284,13 +330,16 @@ describe('LineItemsToReviewPage', () => {
             mockUseLineItems.mockReturnValue({ lineItems: [uncategorized], isPending: false });
             render(<LineItemsToReviewPage />);
 
-            const createButton = screen.getByRole('button', { name: /create event from/i });
-            expect(screen.getByRole('combobox', { name: /suggested category/i })).toHaveTextContent('Choose a category');
-            expect(createButton).toBeDisabled();
+            const acceptButton = screen.getByRole('button', { name: `Accept suggestion for ${stripeLineItem.description}` });
+            expect(suggestionGroup(stripeLineItem)).toHaveTextContent('Whole FoodsNeeds a category');
+            expect(acceptButton).toBeDisabled();
 
-            await userEvent.click(screen.getByRole('combobox', { name: /suggested category/i }));
+            const editor = await openEditor(stripeLineItem);
+            expect(within(editor).getByRole('button', { name: 'Create event' })).toBeDisabled();
+            await userEvent.click(within(editor).getByRole('combobox', { name: 'Category' }));
             await userEvent.click(screen.getByRole('option', { name: 'Groceries' }));
-            expect(createButton).toBeEnabled();
+            expect(within(editor).getByRole('button', { name: 'Create event' })).toBeEnabled();
+            expect(acceptButton).toBeEnabled();
         });
 
         it('the suggested category is shown while categories are still loading', () => {
@@ -298,7 +347,7 @@ describe('LineItemsToReviewPage', () => {
             mockUseLineItems.mockReturnValue({ lineItems: [stripeLineItem], isPending: false });
             render(<LineItemsToReviewPage />);
 
-            expect(screen.getByRole('combobox', { name: /suggested category/i })).toHaveTextContent('Groceries');
+            expect(suggestionGroup(stripeLineItem)).toHaveTextContent('Whole FoodsGroceries');
         });
 
         it('the category picker says when categories could not be loaded', async () => {
@@ -306,26 +355,46 @@ describe('LineItemsToReviewPage', () => {
             mockUseLineItems.mockReturnValue({ lineItems: [stripeLineItem], isPending: false });
             render(<LineItemsToReviewPage />);
 
-            expect(screen.getByRole('combobox', { name: /suggested category/i })).toHaveTextContent('Groceries');
-            await userEvent.click(screen.getByRole('combobox', { name: /suggested category/i }));
+            const editor = await openEditor(stripeLineItem);
+            expect(within(editor).getByRole('combobox', { name: 'Category' })).toHaveTextContent('Groceries');
+            await userEvent.click(within(editor).getByRole('combobox', { name: 'Category' }));
 
             expect(screen.getByRole('option', { name: "Categories couldn't be loaded" })).toHaveAttribute('aria-disabled', 'true');
         });
 
-        it('accepts a suggestion with a corrected category', async () => {
+        it('a Stripe suggestion accepted unchanged is not announced as corrected', async () => {
             mockAcceptSuggestion.mockResolvedValue({ name: 'Whole Foods' });
             mockUseLineItems.mockReturnValue({ lineItems: [stripeLineItem], isPending: false });
             render(<LineItemsToReviewPage />);
 
-            await userEvent.click(screen.getByRole('combobox', { name: /suggested category/i }));
-            await userEvent.click(screen.getByRole('option', { name: 'Dining' }));
-            expect(screen.getByRole('combobox', { name: /suggested category/i })).toHaveTextContent('Dining');
-            await userEvent.click(screen.getByRole('button', { name: /create event from/i }));
+            await userEvent.click(screen.getByRole('button', { name: `Accept suggestion for ${stripeLineItem.description}` }));
 
-            await waitFor(() => {
-                expect(mockAcceptSuggestion).toHaveBeenCalledWith({ suggestionId: 'es_2', name: 'Whole Foods', categoryId: 'cat_dining' });
-                expect(mockDispatch).toHaveBeenCalledWith({ type: 'remove_line_items', lineItemIds: ['1'] });
-            });
+            await waitFor(() => expect(mockAnnounceEvent).toHaveBeenCalledWith('Whole Foods', [{ source: 'stripe_api', responsible_party: 'Whole Foods' }], { id: 'cat_groceries', name: 'Groceries' }, false));
+        });
+
+        it('a changed Stripe suggestion is announced as corrected', async () => {
+            mockAcceptSuggestion.mockResolvedValue({ name: 'Whole Foods' });
+            mockUseLineItems.mockReturnValue({ lineItems: [stripeLineItem], isPending: false });
+            render(<LineItemsToReviewPage />);
+
+            const editor = await openEditor(stripeLineItem);
+            await userEvent.click(within(editor).getByRole('combobox', { name: 'Category' }));
+            await userEvent.click(screen.getByRole('option', { name: 'Dining' }));
+            await userEvent.click(within(editor).getByRole('button', { name: 'Create event' }));
+
+            await waitFor(() => expect(mockAnnounceEvent).toHaveBeenCalledWith('Whole Foods', [{ source: 'stripe_api', responsible_party: 'Whole Foods' }], { id: 'cat_dining', name: 'Dining' }, true));
+        });
+
+        it('changing an event hint\'s suggestion is not announced as corrected, since the hint would still win', async () => {
+            mockUseLineItems.mockReturnValue({ lineItems: [suggestedLineItem], isPending: false });
+            render(<LineItemsToReviewPage />);
+
+            const editor = await openEditor(suggestedLineItem);
+            await userEvent.click(within(editor).getByRole('combobox', { name: 'Category' }));
+            await userEvent.click(screen.getByRole('option', { name: 'Dining' }));
+            await userEvent.click(within(editor).getByRole('button', { name: 'Create event' }));
+
+            await waitFor(() => expect(mockAnnounceEvent).toHaveBeenCalledWith('Spotify', [{ source: undefined, responsible_party: 'Test Store 1' }], { id: 'cat_dining', name: 'Dining' }, false));
         });
     });
 
@@ -340,9 +409,8 @@ describe('LineItemsToReviewPage', () => {
 
             expect(screen.getByText('Select')).toBeInTheDocument();
             expect(screen.getByText('Date')).toBeInTheDocument();
-            expect(screen.getAllByText('Payment Method').length).toBeGreaterThan(0);
-            expect(screen.getByText('Description')).toBeInTheDocument();
-            expect(screen.getByText('Party')).toBeInTheDocument();
+            expect(screen.getByText('Transaction')).toBeInTheDocument();
+            expect(screen.getByText('Suggested event')).toBeInTheDocument();
             expect(screen.getByText('Amount')).toBeInTheDocument();
             expect(screen.getByText('Actions')).toBeInTheDocument();
         });
