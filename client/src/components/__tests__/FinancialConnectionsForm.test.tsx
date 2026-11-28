@@ -85,6 +85,21 @@ describe('FinancialConnectionsForm', () => {
         useStripe.mockReturnValue(mockStripe);
     });
 
+    // A Stripe response that lands after its test ends calls the shared mockSetStripeAccounts
+    // during a later test, so every test must let its submission finish before the next starts.
+    afterEach(async () => {
+        await waitFor(() => expect(document.querySelector('.animate-spin')).not.toBeInTheDocument());
+    });
+
+    // Lets a test hold Stripe's response pending and release it explicitly, instead of racing a timer.
+    const deferStripeResponse = () => {
+        let respond!: () => void;
+        mockCollectFinancialConnectionsAccounts.mockReturnValue(new Promise(resolve => {
+            respond = () => resolve({ financialConnectionsSession: { accounts: mockAccounts } });
+        }));
+        return respond;
+    };
+
     describe('Rendering', () => {
         it('connect bank button is rendered', () => {
             render(
@@ -162,12 +177,7 @@ describe('FinancialConnectionsForm', () => {
         });
 
         it('button is disabled during loading', async () => {
-            // Mock a slow response
-            mockCollectFinancialConnectionsAccounts.mockImplementation(
-                () => new Promise(resolve => setTimeout(() => resolve({
-                    financialConnectionsSession: { accounts: mockAccounts }
-                }), 100))
-            );
+            const respond = deferStripeResponse();
 
             render(
                 <FinancialConnectionsForm
@@ -180,18 +190,14 @@ describe('FinancialConnectionsForm', () => {
             await userEvent.click(button);
 
             expect(button).toBeDisabled();
+            respond();
             await waitFor(() => expect(button).not.toBeDisabled());
         });
     });
 
     describe('Loading State', () => {
         it('spinner is shown when loading', async () => {
-            // Mock a slow response
-            mockCollectFinancialConnectionsAccounts.mockImplementation(
-                () => new Promise(resolve => setTimeout(() => resolve({
-                    financialConnectionsSession: { accounts: mockAccounts }
-                }), 100))
-            );
+            const respond = deferStripeResponse();
 
             render(
                 <FinancialConnectionsForm
@@ -204,6 +210,7 @@ describe('FinancialConnectionsForm', () => {
             await userEvent.click(button);
 
             expect(document.querySelector('.animate-spin')).toBeInTheDocument();
+            respond();
             await waitFor(() => expect(button).not.toBeDisabled());
         });
 
@@ -459,12 +466,7 @@ describe('FinancialConnectionsForm', () => {
         });
 
         it('spinner has proper accessibility attributes', async () => {
-            // Mock a slow response
-            mockCollectFinancialConnectionsAccounts.mockImplementation(
-                () => new Promise(resolve => setTimeout(() => resolve({
-                    financialConnectionsSession: { accounts: mockAccounts }
-                }), 100))
-            );
+            const respond = deferStripeResponse();
 
             render(
                 <FinancialConnectionsForm
@@ -478,6 +480,7 @@ describe('FinancialConnectionsForm', () => {
 
             const spinner = document.querySelector('.animate-spin');
             expect(spinner).toBeInTheDocument();
+            respond();
             await waitFor(() => expect(button).not.toBeDisabled());
         });
     });
@@ -506,12 +509,7 @@ describe('FinancialConnectionsForm', () => {
         });
 
         it('loading state is updated during API call', async () => {
-            // Mock a slow response
-            mockCollectFinancialConnectionsAccounts.mockImplementation(
-                () => new Promise(resolve => setTimeout(() => resolve({
-                    financialConnectionsSession: { accounts: mockAccounts }
-                }), 100))
-            );
+            const respond = deferStripeResponse();
 
             render(
                 <FinancialConnectionsForm
@@ -523,13 +521,13 @@ describe('FinancialConnectionsForm', () => {
             const button = screen.getByRole('button', { name: /connect your bank/i });
             await userEvent.click(button);
 
-            // Should show spinner during loading
             expect(document.querySelector('.animate-spin')).toBeInTheDocument();
+            expect(mockSetStripeAccounts).not.toHaveBeenCalled();
 
-            // Wait for loading to complete
-            await waitFor(() => {
-                expect(button).not.toBeDisabled();
-            });
+            respond();
+
+            await waitFor(() => expect(button).not.toBeDisabled());
+            expect(mockSetStripeAccounts).toHaveBeenCalledWith(mockAccounts);
         });
     });
 
