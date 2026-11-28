@@ -49,6 +49,7 @@
     "test": "NODE_NO_WARNINGS=1 jest --watchAll=false",
     "test:watch": "NODE_NO_WARNINGS=1 jest",
     "test:e2e": "playwright test",
+    "capture": "CAPTURE=1 playwright test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "generate:api": "openapi-typescript http://dev.localhost:4242/api/openapi.json -o src/types/api.generated.ts",

@@ -1,21 +1,14 @@
 import { expect, Page, test } from '@playwright/test'
+import { logIn } from './helpers'
 
-// Credentials and data come from server/sandbox/seed.py and server/sandbox/data.py
-const SANDBOX_EMAIL = 'sandbox@budgit.local'
-const SANDBOX_PASSWORD = 'sandbox-password'
+// Data comes from server/sandbox/data.py
 
 async function reviewCount(page: Page): Promise<number> {
   const text = await page.getByText(/^\d+ of \d+ to review$/).textContent()
   return Number(text?.split(' ')[0])
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('textbox', { name: 'Email' }).fill(SANDBOX_EMAIL)
-  await page.getByRole('textbox', { name: 'Password' }).fill(SANDBOX_PASSWORD)
-  await page.getByRole('button', { name: 'Log In' }).click()
-  await expect(page.getByRole('heading', { name: 'Review Line Items' })).toBeVisible()
-})
+test.beforeEach(async ({ page }) => logIn(page))
 
 test('a line item grouped into an event leaves the review list and appears on the events page', async ({ page }) => {
   const before = await reviewCount(page)

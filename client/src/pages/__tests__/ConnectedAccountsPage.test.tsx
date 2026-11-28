@@ -158,6 +158,24 @@ describe('ConnectedAccountsPage', () => {
             });
         });
 
+        it('a balance from late yesterday is labeled 1 day ago, matching its date', async () => {
+            const startOfTodayUtc = new Date().setUTCHours(0, 0, 0, 0) / 1000;
+            mockAxiosInstance.get.mockImplementation((url: string) => {
+                if (url.includes('connected_accounts')) {
+                    return Promise.resolve({ data: [{ stripe: [{ institution_name: 'Bank', display_name: 'Checking', last4: '0000', id: 'stripe-1', status: 'active' }] }] });
+                }
+                if (url.includes('accounts_and_balances')) {
+                    return Promise.resolve({ data: { 'stripe-1': { balance: 10, as_of: startOfTodayUtc - 60, status: 'active' } } });
+                }
+                return Promise.resolve({ data: {} });
+            });
+
+            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            await waitFor(() => {
+                expect(screen.getAllByText(/Balance updated .* \(1 day ago\)/).length).toBeGreaterThan(0);
+            });
+        });
+
         it('shows no connected accounts message if none', async () => {
             mockAxiosInstance.get.mockImplementation((url: string) => {
                 if (url.includes('connected_accounts')) return Promise.resolve({ data: [] });
