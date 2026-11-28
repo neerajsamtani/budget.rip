@@ -18,6 +18,8 @@ exports/
 **/.playwright-mcp/
 test-results/
 playwright-report/
+client/e2e/*.capture.ts
+client/pr-media/
 adhoc/
 *.code-workspace
 *_dump_*.sql

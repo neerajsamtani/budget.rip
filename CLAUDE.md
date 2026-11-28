@@ -82,6 +82,7 @@ Dependencies are managed by uv (`uv sync`, `uv run <command>`). `make help` list
 - **Name tests as statements of fact** about system behavior: `'line items are fetched on mount'`, not `'fetches data'`
 - **Assert exact values**: prefer `assert data["error"] == "expected message"` over `assert "error" in data`. A test that only checks structure (key exists, status code) can pass even when the wrong code path runs.
 - **Check changes end to end before calling them done.** A change to what users see, or to how the client and server work together, isn't done when the unit tests pass. Run `npm run test:e2e`, then open the changed screen in the sandbox (`bash scripts/sandbox.sh`, see Local Development) and use it; stop the sandbox before running the suite again, since the suite starts its own. Never start the app with `server/.env` to check a change: it points at real accounts.
+- **Show UI changes in the PR.** A PR that changes what users see includes screenshots of the changed screens, with a before and after when an existing screen changes, and a short recording when the change is an interaction. See End-to-end below for how. Capture only from the sandbox: the repo is public, so real data must never appear.
 
 ### Client
 - Jest + React Testing Library (jsdom). Render with `src/utils/test-utils.tsx`, which also `jest.mock`s `axiosInstance`; stub API calls with `mockAxiosInstance`. MSW is installed but unused.
@@ -90,6 +91,7 @@ Dependencies are managed by uv (`uv sync`, `uv run <command>`). `make help` list
 
 ### End-to-end
 - `client/e2e/` holds a few Playwright journeys through the real client and API, run against the sandbox (below). `playwright.config.ts` starts `scripts/sandbox.sh` itself and refuses to reuse a running server, so the suite can never hit real data. Add a journey when a change spans client and server in a way unit tests can't show; keep the suite small.
+- PR screenshots come from a throwaway, git-ignored `client/e2e/<name>.capture.ts`: a Playwright test that calls `logIn(page)` from `e2e/helpers.ts`, then saves with `page.screenshot({ path: mediaPath('x.png') })` (or `locator.screenshot`). For a recording, add `test.use({ video: { mode: 'on', size: { width: 1280, height: 720 } } })` and end with `await page.close(); await page.video()!.saveAs(mediaPath('x.webm'))`. `bash scripts/pr-capture.sh client/e2e/<name>.capture.ts` runs it on `origin/main` and on your checkout, into `client/pr-media/before/` and `after/`; pass `--after-only` for a new screen. Attach the files with `gh pr create` or `gh pr edit --attach <file>` (gh 2.99 or later; 10 MB per file). In `--body-file`, write `![Before](before/x.png)` image links relative to the body file, and gh replaces them with the uploaded URLs. Look at every image before attaching it.
 
 ### Server
 - `tests/conftest.py` sets `DATABASE_HOST=sqlite` and `DATABASE_NAME=:memory:` before any import, so tests run against in-memory SQLite with tables recreated per test and never touch a real database. Keep that ordering when adding imports.

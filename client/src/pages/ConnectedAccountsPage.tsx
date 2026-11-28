@@ -54,7 +54,9 @@ export default function ConnectedAccountsPage({ stripePromise }: { stripePromise
     const formatDate = (unixTime: number) => DateFormatter.format(new Date(unixTime * 1000))
 
     const formatAge = (unixTime: number) => {
-        const ageInDays = Math.floor(Math.max(0, Date.now() - unixTime * 1000) / DAY_IN_MILLISECONDS)
+        // Count calendar days in UTC, the zone formatDate shows, so a balance dated yesterday is never "today"
+        const toUtcDay = (ms: number) => Math.floor(ms / DAY_IN_MILLISECONDS)
+        const ageInDays = Math.max(0, toUtcDay(Date.now()) - toUtcDay(unixTime * 1000))
         if (ageInDays === 0) return "today"
         if (ageInDays === 1) return "1 day ago"
         return `${ageInDays} days ago`

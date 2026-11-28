@@ -4,6 +4,8 @@ import { defineConfig, devices } from '@playwright/test'
 // and fake Venmo, Splitwise and Stripe clients. Tests share that database, so they run one at a time.
 export default defineConfig({
   testDir: './e2e',
+  // `npm run capture` runs only the throwaway *.capture.ts scripts that record a UI change for its PR
+  testMatch: process.env.CAPTURE ? '**/*.capture.ts' : '**/*.spec.ts',
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
