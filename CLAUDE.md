@@ -81,6 +81,7 @@ Dependencies are managed by uv (`uv sync`, `uv run <command>`). `make help` list
 
 - **Name tests as statements of fact** about system behavior: `'line items are fetched on mount'`, not `'fetches data'`
 - **Assert exact values**: prefer `assert data["error"] == "expected message"` over `assert "error" in data`. A test that only checks structure (key exists, status code) can pass even when the wrong code path runs.
+- **Check changes end to end before calling them done.** A change to what users see, or to how the client and server work together, isn't done when the unit tests pass. Run `npm run test:e2e`, then open the changed screen in the sandbox (`bash scripts/sandbox.sh`, see Local Development) and use it; stop the sandbox before running the suite again, since the suite starts its own. Never start the app with `server/.env` to check a change: it points at real accounts.
 
 ### Client
 - Jest + React Testing Library (jsdom). Render with `src/utils/test-utils.tsx`, which also `jest.mock`s `axiosInstance`; stub API calls with `mockAxiosInstance`. MSW is installed but unused.
