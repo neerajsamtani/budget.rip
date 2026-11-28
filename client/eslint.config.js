@@ -76,6 +76,11 @@ export default [
     }
   },
   {
+    // Playwright runs its config and specs in Node, not the browser
+    files: ['playwright.config.ts', 'e2e/**/*.ts'],
+    languageOptions: { globals: globals.node }
+  },
+  {
     files: ['**/*.test.{ts,tsx,js,jsx}', '**/setupTests.ts', '**/test-setup.js', '**/utils/test-utils.tsx'],
     languageOptions: {
       globals: {

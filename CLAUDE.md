@@ -38,6 +38,7 @@ npm test                        # All tests once; `npm test -- <file>` for one f
 npm run lint                    # ESLint (warnings allowed, errors fail CI)
 npm run typecheck               # TypeScript check (fails CI)
 npm run build                   # Production build
+npm run test:e2e                # Playwright end-to-end tests against the sandbox (see Local Development)
 npm run generate:api:from-file  # Regenerate src/types/api.generated.ts from server/openapi.json
 
 # Server
@@ -47,6 +48,7 @@ make test                                                   # All tests, verbose
 uv run python -m pytest tests/test_auth.py::test_fn_name    # Single test
 make lint / make lint-fix                                   # ruff check + format
 make openapi                                                # Regenerate the checked-in openapi.json
+make sandbox                                                # Recreate and seed the sandbox database
 uv run alembic revision --autogenerate -m "description"     # New migration
 uv run alembic upgrade head                                 # Apply migrations
 ```
@@ -79,11 +81,15 @@ Dependencies are managed by uv (`uv sync`, `uv run <command>`). `make help` list
 
 - **Name tests as statements of fact** about system behavior: `'line items are fetched on mount'`, not `'fetches data'`
 - **Assert exact values**: prefer `assert data["error"] == "expected message"` over `assert "error" in data`. A test that only checks structure (key exists, status code) can pass even when the wrong code path runs.
+- **Check changes end to end before calling them done.** A change to what users see, or to how the client and server work together, isn't done when the unit tests pass. Run `npm run test:e2e`, then open the changed screen in the sandbox (`bash scripts/sandbox.sh`, see Local Development) and use it; stop the sandbox before running the suite again, since the suite starts its own. Never start the app with `server/.env` to check a change: it points at real accounts.
 
 ### Client
 - Jest + React Testing Library (jsdom). Render with `src/utils/test-utils.tsx`, which also `jest.mock`s `axiosInstance`; stub API calls with `mockAxiosInstance`. MSW is installed but unused.
 - **Simulate user behavior**: prefer clicking buttons and typing over manipulating props via `rerender`, so the component's event handlers and state run as users would experience them.
 - **Let async work finish inside its test**: a mocked promise that resolves after its test ends calls shared mocks during a later test and causes order-dependent failures. Await the UI settling (e.g. button re-enabled) before ending a test, and hold slow responses with a deferred promise the test resolves itself rather than a `setTimeout` (see `FinancialConnectionsForm.test.tsx`)
+
+### End-to-end
+- `client/e2e/` holds a few Playwright journeys through the real client and API, run against the sandbox (below). `playwright.config.ts` starts `scripts/sandbox.sh` itself and refuses to reuse a running server, so the suite can never hit real data. Add a journey when a change spans client and server in a way unit tests can't show; keep the suite small.
 
 ### Server
 - `tests/conftest.py` sets `DATABASE_HOST=sqlite` and `DATABASE_NAME=:memory:` before any import, so tests run against in-memory SQLite with tables recreated per test and never touch a real database. Keep that ordering when adding imports.
@@ -100,6 +106,14 @@ Notes that aren't obvious from `.env.example`:
 - `VITE_API_ENDPOINT` must include the trailing slash (`http://dev.localhost:4242/`)
 - The cron-triggered `/api/refresh/scheduled` endpoint requires `SCHEDULED_REFRESH_SECRET` in the `X-Refresh-Secret` header and rejects every request if the variable is unset
 - Open the client at `http://dev.localhost:5173/`, the server's default CORS origin. Vite uses `strictPort`, so it fails rather than move to an origin the backend rejects; a different host or port needs a matching `CORS_ALLOWED_ORIGINS` entry and a backend restart
+
+### Sandbox
+
+`server/.env` points at real data and live Venmo, Splitwise and Stripe accounts. To run the app without them, which is the way to check a change in the browser, use the sandbox:
+```bash
+bash scripts/sandbox.sh   # Seed, then serve the API and client; log in as sandbox@budgit.local / sandbox-password
+```
+`BUDGIT_SANDBOX=1` makes `constants.py` load the committed `server/sandbox.env` instead of `.env`, and makes `clients.py` use the offline fakes in `server/sandbox/fakes.py`. `make sandbox` drops and recreates the `budgit_sandbox` database, migrates it, and fills it by running the real refresh code against those fakes (`server/sandbox/seed.py`, data in `server/sandbox/data.py`). It needs a local Postgres server; shell variables override `sandbox.env`, e.g. `DATABASE_NAME=budgit_sandbox_<name>` for a separate copy (the seed refuses names without the `budgit_sandbox` prefix). Connecting a new bank account opens Stripe's own window, so it doesn't work in the sandbox.
 
 ## Further Documentation
 

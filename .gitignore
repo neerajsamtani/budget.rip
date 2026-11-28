@@ -16,6 +16,8 @@ migration_examples/
 exports/
 .codex/
 **/.playwright-mcp/
+test-results/
+playwright-report/
 adhoc/
 *.code-workspace
 *_dump_*.sql

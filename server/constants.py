@@ -1,10 +1,14 @@
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 from helpers import iso_8601_to_posix
 
-load_dotenv()
+# Sandbox mode runs the app on a throwaway database with fake Venmo/Splitwise/Stripe clients, so it reads the
+# committed sandbox.env instead of .env and never sees real credentials. Shell variables still take precedence.
+SANDBOX = os.getenv("BUDGIT_SANDBOX") == "1"
+load_dotenv(Path(__file__).parent / "sandbox.env" if SANDBOX else None)
 
 # Test mode flag - set by conftest.py before any imports
 TESTING = os.getenv("TESTING", "false").lower() == "true"

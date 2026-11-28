@@ -1,0 +1,98 @@
+"""Offline stand-ins for the Venmo, Splitwise and Stripe clients, serving sandbox/data.py.
+
+Each fake implements only the calls the app makes, so the real refresh and normalization code runs unchanged.
+"""
+
+import json
+import re
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlparse
+
+import stripe
+
+from constants import USER_FIRST_NAME
+from sandbox import data
+
+
+def _namespace(payload):
+    """Give a JSON payload the attribute access the provider SDKs' model objects have."""
+    return json.loads(json.dumps(payload), object_hook=lambda fields: SimpleNamespace(**fields))
+
+
+class _VenmoPage(list):
+    def get_next_page(self):
+        return _VenmoPage()
+
+
+class FakeVenmoClient:
+    def __init__(self):
+        self.user = self
+
+    def my_profile(self):
+        return SimpleNamespace(id=1, username="sandbox-user")
+
+    def get_user_transactions(self, user_id):
+        return _VenmoPage(_namespace(data.VENMO_TRANSACTIONS))
+
+
+class _SplitwiseUser:
+    def __init__(self, user_id, first_name, last_name):
+        self._id, self._first_name, self._last_name = user_id, first_name, last_name
+
+    def getId(self):
+        return self._id
+
+    def getFirstName(self):
+        return self._first_name
+
+    def getLastName(self):
+        return self._last_name
+
+    def getEmail(self):
+        return f"{self._first_name.lower()}@sandbox.invalid"
+
+
+class FakeSplitwiseClient:
+    def getCurrentUser(self):
+        return _SplitwiseUser(1, USER_FIRST_NAME, "Sandbox")
+
+    def getFriends(self):
+        return [_SplitwiseUser(2, "Priya", "Sandbox"), _SplitwiseUser(3, "Marcus", "Sandbox")]
+
+    def getExpenses(self, limit, offset, dated_after):
+        return _namespace(data.SPLITWISE_EXPENSES[offset : offset + limit])
+
+    def createExpense(self, expense):
+        return SimpleNamespace(getId=lambda: 999_999), None
+
+
+class FakeStripeHTTPClient(stripe.HTTPClient):
+    name = "sandbox"
+
+    def request(self, method, url, headers, post_data=None, **kwargs):
+        parsed = urlparse(url)
+        body = self._respond(parsed.path, parse_qs(parsed.query))
+        if body is None:
+            message = f"Sandbox Stripe has no fake for {method.upper()} {parsed.path}"
+            return json.dumps({"error": {"type": "invalid_request_error", "message": message}}), 404, {}
+        return json.dumps(body), 200, {}
+
+    def _respond(self, path, query):
+        accounts = {account["id"]: account for account in data.BANK_ACCOUNTS}
+        if path == "/v1/financial_connections/transactions":
+            account_id = query["account"][0]
+            transactions = [t for t in data.STRIPE_TRANSACTIONS if t["account"] == account_id]
+            return {"object": "list", "url": path, "has_more": False, "data": transactions}
+        match = re.fullmatch(r"/v1/financial_connections/accounts/([^/]+)(/inferred_balances|/subscribe)?", path)
+        if not match or match[1] not in accounts:
+            return None
+        if match[2] == "/inferred_balances":
+            balance = {
+                "as_of": data.STRIPE_TRANSACTIONS[0]["transacted_at"],
+                "current": {"usd": data.BALANCES_IN_CENTS[match[1]]},
+            }
+            return {"object": "list", "url": path, "has_more": False, "data": [balance]}
+        return {**accounts[match[1]], "transaction_refresh": {"status": "succeeded"}}
+
+    def close(self):
+        pass
