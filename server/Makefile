@@ -1,4 +1,4 @@
-.PHONY: help test test-phase3 test-watch test-coverage test-quick install lint lint-fix typecheck openapi clean dev-setup pg-dump
+.PHONY: help test test-coverage test-quick install lint lint-fix typecheck openapi clean pg-dump
 
 help: ## Show this help message
 	@echo "Available commands:"
@@ -12,12 +12,6 @@ install: ## Install/update dependencies
 test: ## Run all tests
 	@echo "Running tests..."
 	@uv run pytest tests/ -v
-
-test-phase3: ## Run Phase 3 migration tests only
-	@uv run pytest tests/test_phase3_migration.py -v
-
-test-watch: ## Run tests in watch mode
-	@uv run pytest tests/ -v --looponfail
 
 test-coverage: ## Run tests with coverage report
 	@uv run pytest tests/ -v --cov=. --cov-report=html --cov-report=term
@@ -52,22 +46,6 @@ clean: ## Remove virtual environment and cache files
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name "*.pyc" -delete
 	@echo "✓ Cleaned up"
-
-dev-setup: install ## Set up development environment
-	@echo "✓ Development environment ready"
-	@echo ""
-	@echo "Dependencies are managed by uv:"
-	@echo "  uv sync                    # Install/update dependencies"
-	@echo "  uv run <command>           # Run commands in the uv environment"
-	@echo "  uv add <package>           # Add a production dependency"
-	@echo "  uv add --dev <package>     # Add a development dependency"
-	@echo ""
-	@echo "To run tests:"
-	@echo "  make test                  # Run all tests"
-	@echo "  make test-quick            # Run tests without verbose output"
-	@echo ""
-	@echo "To run the server:"
-	@echo "  uv run python application.py"
 
 pg-dump: ## Create PostgreSQL database dump (requires PGPASSWORD env var)
 	@if [ -z "$$PGPASSWORD" ]; then \
