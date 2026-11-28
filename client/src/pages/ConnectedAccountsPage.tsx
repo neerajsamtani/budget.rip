@@ -18,7 +18,8 @@ import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
 const BALANCE_OUTDATED_AFTER_DAYS = 7;
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
-export default function ConnectedAccountsPage({ stripePromise }: { stripePromise: Promise<Stripe | null> }) {
+// Embedded under the Accounts page's own header, so it drops its heading and outer padding
+export default function ConnectedAccountsPage({ stripePromise, embedded = false }: { stripePromise: Promise<Stripe | null>; embedded?: boolean }) {
     const [clientSecret, setClientSecret] = useState("");
     const [stripeAccounts, setStripeAccounts] = useState<FinancialConnectionsSession.Account[]>([])
     const [refreshingAccountId, setRefreshingAccountId] = useState<string | null>(null)
@@ -439,13 +440,15 @@ export default function ConnectedAccountsPage({ stripePromise }: { stripePromise
     };
 
     return (
-        <PageContainer>
-            <PageHeader>
-                <H1>Connected Accounts</H1>
-                <Body className="text-muted-foreground">
-                    Manage your linked financial accounts and view balances
-                </Body>
-            </PageHeader>
+        <PageContainer className={embedded ? "p-0 md:p-0" : undefined}>
+            {!embedded && (
+                <PageHeader>
+                    <H1>Connected Accounts</H1>
+                    <Body className="text-muted-foreground">
+                        Manage your linked financial accounts and view balances
+                    </Body>
+                </PageHeader>
+            )}
 
             {hasQueryError && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">

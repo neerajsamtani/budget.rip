@@ -104,7 +104,8 @@ export default function EventDetailPage() {
     const location = useLocation();
     const navigate = useNavigate();
     const isMobile = useIsMobile();
-    const listPath = `/events${location.search}`;
+    // Spending links here with its period in the query string, so Back returns to the same month or year
+    const listPath = `/${location.search}`;
 
     const { data: event, isLoading: isLoadingEvent, error: eventError } = useEvent(eventId);
     const { data: lineItemsForEvent = [], isLoading: isLoadingLineItemsForEvent, error: lineItemsError } = useEventLineItems(eventId);
@@ -235,7 +236,7 @@ export default function EventDetailPage() {
                     <Button asChild variant="ghost" size="sm">
                         <Link to={listPath}>
                             <ArrowLeft className="h-4 w-4" />
-                            Events
+                            Spending
                         </Link>
                     </Button>
                     <div className="rounded-xl border bg-white p-6">
@@ -253,7 +254,7 @@ export default function EventDetailPage() {
                 <Button asChild variant="ghost" size="sm">
                     <Link to={listPath}>
                         <ArrowLeft className="h-4 w-4" />
-                        Events
+                        Spending
                     </Link>
                 </Button>
 

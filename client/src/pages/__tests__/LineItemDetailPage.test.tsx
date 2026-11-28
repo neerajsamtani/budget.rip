@@ -75,7 +75,7 @@ function renderLineItemDetail(initialEntry = '/line_items/line-1?paymentMethod=C
             <MemoryRouter initialEntries={initialEntries || [initialEntry]} initialIndex={initialEntries ? initialEntries.length - 1 : 0}>
                 <Routes>
                     <Route path="/line_items/:lineItemId" element={<><LineItemDetailPage /><LocationProbe /></>} />
-                    <Route path="/line_items" element={<><div>Line Items List</div><LocationProbe /></>} />
+                    <Route path="/accounts" element={<><div>Transactions List</div><LocationProbe /></>} />
                     <Route path="/inbox" element={<><div>Inbox List</div><LocationProbe /></>} />
                     <Route path="/events/:eventId" element={<><div>Event Detail</div><LocationProbe /></>} />
                 </Routes>
@@ -158,8 +158,8 @@ describe('LineItemDetailPage', () => {
         await userEvent.click(within(dialog).getByRole('button', { name: 'Delete line item' }));
 
         await waitFor(() => expect(mockAxiosInstance.delete).toHaveBeenCalledWith('api/manual_transaction/txn-1'));
-        expect(screen.getByText('Line Items List')).toBeInTheDocument();
-        expect(screen.getByTestId('location')).toHaveTextContent('/line_items?paymentMethod=Cash');
+        expect(screen.getByText('Transactions List')).toBeInTheDocument();
+        expect(screen.getByTestId('location')).toHaveTextContent('/accounts?view=transactions&paymentMethod=Cash');
     });
 
     it('disables synced line item edit and delete actions with tooltip copy', async () => {
@@ -231,11 +231,11 @@ describe('LineItemDetailPage', () => {
     it('falls back to line item list filters when there is no route history', async () => {
         renderLineItemDetail('/line_items/line-1?paymentMethod=Cash');
 
-        await waitFor(() => expect(screen.getByRole('button', { name: /Line Items/ })).toBeInTheDocument());
-        await userEvent.click(screen.getByRole('button', { name: /Line Items/ }));
+        await waitFor(() => expect(screen.getByRole('button', { name: /Transactions/ })).toBeInTheDocument());
+        await userEvent.click(screen.getByRole('button', { name: /Transactions/ }));
 
-        expect(screen.getByText('Line Items List')).toBeInTheDocument();
-        expect(screen.getByTestId('location')).toHaveTextContent('/line_items?paymentMethod=Cash');
+        expect(screen.getByText('Transactions List')).toBeInTheDocument();
+        expect(screen.getByTestId('location')).toHaveTextContent('/accounts?view=transactions&paymentMethod=Cash');
     });
 
     it('uses browser-style back navigation when opened from the inbox', async () => {

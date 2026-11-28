@@ -16,8 +16,6 @@ interface LineItemProps {
     isChecked?: boolean;
     onToggle?: (lineItemId: string) => void;
     detailPath?: string;
-    // Renders an extra cell (or, on cards, a footer); pass null to keep the column empty for this row.
-    suggestion?: React.ReactNode;
 }
 
 interface LineItemDisplayProps extends LineItemProps {
@@ -83,7 +81,7 @@ function LineItemActions({ detailPath, description }: { detailPath?: string; des
     );
 }
 
-function LineItemCard({ lineItem, showCheckBox, isChecked, handleToggle, amountStatus, detailPath, suggestion }: LineItemDisplayProps) {
+function LineItemCard({ lineItem, showCheckBox, isChecked, handleToggle, amountStatus, detailPath }: LineItemDisplayProps) {
     const readableDate = DateFormatter.format(lineItem.date * 1000);
 
     return (
@@ -107,14 +105,13 @@ function LineItemCard({ lineItem, showCheckBox, isChecked, handleToggle, amountS
                         </div>
                     </div>
                     <TransactionSummary lineItem={lineItem} />
-                    {suggestion && <div className="mt-3 border-t pt-3">{suggestion}</div>}
                 </div>
             </div>
         </div>
     );
 }
 
-function LineItemRow({ lineItem, showCheckBox, isChecked, handleToggle, amountStatus, detailPath, suggestion }: LineItemDisplayProps) {
+function LineItemRow({ lineItem, showCheckBox, isChecked, handleToggle, amountStatus, detailPath }: LineItemDisplayProps) {
     const readableDate = DateFormatter.format(lineItem.date * 1000);
 
     return (
@@ -134,9 +131,6 @@ function LineItemRow({ lineItem, showCheckBox, isChecked, handleToggle, amountSt
             <TableCell className="min-w-0 max-w-0 w-full">
                 <TransactionSummary lineItem={lineItem} />
             </TableCell>
-            {suggestion !== undefined && (
-                <TableCell className="w-[26rem] min-w-[26rem]">{suggestion}</TableCell>
-            )}
             <TableCell className="text-right">
                 <StatusBadge status={amountStatus ?? (lineItem.amount < 0 ? "success" : "warning")}>{CurrencyFormatter.format(Math.abs(lineItem.amount))}</StatusBadge>
             </TableCell>
@@ -149,9 +143,9 @@ function LineItemRow({ lineItem, showCheckBox, isChecked, handleToggle, amountSt
     );
 }
 
-const LineItem = React.memo(function LineItem({ lineItem, showCheckBox, isChecked = false, onToggle, detailPath, suggestion }: LineItemProps) {
+const LineItem = React.memo(function LineItem({ lineItem, showCheckBox, isChecked = false, onToggle, detailPath }: LineItemProps) {
     const handleToggle = onToggle ? () => onToggle(lineItem.id) : () => {};
-    const props = { lineItem, showCheckBox, isChecked, handleToggle, detailPath, suggestion };
+    const props = { lineItem, showCheckBox, isChecked, handleToggle, detailPath };
     return <LineItemRow {...props} />;
 });
 

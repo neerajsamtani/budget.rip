@@ -81,7 +81,7 @@ function getBackLabel(path: string) {
     if (path === "/review") return "Review";
     if (path === "/") return "Spending";
     if (path.startsWith("/events/")) return "Event";
-    return "Line Items";
+    return "Transactions";
 }
 
 export default function LineItemDetailPage() {
@@ -92,7 +92,7 @@ export default function LineItemDetailPage() {
     const returnTo = getSafeReturnTo(searchParams.get("returnTo"));
     searchParams.delete("returnTo");
     const lineItemsSearch = searchParams.toString();
-    const lineItemsPath = `/line_items${lineItemsSearch ? `?${lineItemsSearch}` : ""}`;
+    const lineItemsPath = `/accounts?view=transactions${lineItemsSearch ? `&${lineItemsSearch}` : ""}`;
     const backPath = returnTo || lineItemsPath;
     const backLabel = getBackLabel(backPath);
     const hasRouteHistory = location.key !== "default";

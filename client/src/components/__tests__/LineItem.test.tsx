@@ -90,19 +90,6 @@ describe('LineItem', () => {
             expect(screen.getAllByRole('cell')[1]).toHaveTextContent('Whole Foodscredit_card•WHOLEFDS #123');
         });
 
-        it('a suggestion column is rendered between the transaction and the amount, even when empty', () => {
-            const { rerender } = render(
-                <table><tbody><LineItem lineItem={mockLineItem} suggestion={<span>Suggested Coffee</span>} /></tbody></table>
-            );
-            expect(screen.getAllByRole('cell')[2]).toHaveTextContent('Suggested Coffee');
-
-            rerender(<table><tbody><LineItem lineItem={mockLineItem} suggestion={null} /></tbody></table>);
-            const cells = screen.getAllByRole('cell');
-            expect(cells).toHaveLength(4);
-            expect(cells[2]).toHaveTextContent('');
-            expect(cells[3]).toHaveTextContent('$50.00');
-        });
-
         it('renders the view details action in a dedicated actions cell', () => {
             render(
                 <table><tbody><LineItem lineItem={mockLineItem} detailPath="/line_items/1" /></tbody></table>

@@ -4,20 +4,16 @@ import { cn } from "@/lib/utils";
 import { loadStripe } from "@stripe/stripe-js";
 import { Inbox, Landmark, LogOut, PieChart, Settings } from "lucide-react";
 import React, { Suspense } from "react";
-import { NavLink, Route, BrowserRouter as Router, Routes } from "react-router-dom";
+import { Navigate, NavLink, Route, BrowserRouter as Router, Routes } from "react-router-dom";
 import { ProtectedRoute, PublicOnlyRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./contexts/AuthContext";
 import { SyncButton } from "./components/SyncButton";
 import { useLineItems } from "./contexts/LineItemsContext";
 
-const ConnectedAccountsPage = React.lazy(() => import("./pages/ConnectedAccountsPage"));
+const AccountsPage = React.lazy(() => import("./pages/AccountsPage"));
 const EventDetailPage = React.lazy(() => import("./pages/EventDetailPage"));
-const EventsPage = React.lazy(() => import("./pages/EventsPage"));
-const GraphsPage = React.lazy(() => import("./pages/GraphsPage"));
 const InboxPage = React.lazy(() => import("./pages/InboxPage"));
 const LineItemDetailPage = React.lazy(() => import("./pages/LineItemDetailPage"));
-const LineItemsPage = React.lazy(() => import("./pages/LineItemsPage"));
-const LineItemsToReviewPage = React.lazy(() => import("./pages/LineItemsToReviewPage"));
 const LoginPage = React.lazy(() => import("./pages/LoginPage"));
 const SettingsPage = React.lazy(() => import("./pages/SettingsPage"));
 const SpendingPage = React.lazy(() => import("./pages/SpendingPage"));
@@ -104,15 +100,15 @@ export default function App() {
             <Routes>
               <Route path="/" element={<ProtectedRoute><SpendingPage /></ProtectedRoute>} />
               <Route path="/inbox" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />
-              <Route path="/accounts" element={<ProtectedRoute><ConnectedAccountsPage stripePromise={stripePromise} /></ProtectedRoute>} />
-              {/* Earlier screens, kept reachable while the prototype is evaluated */}
-              <Route path="/review" element={<ProtectedRoute><LineItemsToReviewPage /></ProtectedRoute>} />
-              <Route path="/events" element={<ProtectedRoute><EventsPage /></ProtectedRoute>} />
+              <Route path="/accounts" element={<ProtectedRoute><AccountsPage stripePromise={stripePromise} /></ProtectedRoute>} />
               <Route path="/events/:eventId" element={<ProtectedRoute><EventDetailPage /></ProtectedRoute>} />
-              <Route path="/line_items" element={<ProtectedRoute><LineItemsPage /></ProtectedRoute>} />
               <Route path="/line_items/:lineItemId" element={<ProtectedRoute><LineItemDetailPage /></ProtectedRoute>} />
-              <Route path="/connected_accounts" element={<ProtectedRoute><ConnectedAccountsPage stripePromise={stripePromise} /></ProtectedRoute>} />
-              <Route path="/graphs" element={<ProtectedRoute><GraphsPage /></ProtectedRoute>} />
+              {/* Where the earlier screens' features now live, so old links and bookmarks still land somewhere useful */}
+              <Route path="/review" element={<Navigate to="/inbox" replace />} />
+              <Route path="/events" element={<Navigate to="/" replace />} />
+              <Route path="/graphs" element={<Navigate to={`/?year=${new Date().getFullYear()}`} replace />} />
+              <Route path="/line_items" element={<Navigate to="/accounts?view=transactions" replace />} />
+              <Route path="/connected_accounts" element={<Navigate to="/accounts" replace />} />
               <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
               <Route path="/login" element={<PublicOnlyRoute><LoginPage /></PublicOnlyRoute>} />
             </Routes>

@@ -3,86 +3,75 @@ import { logIn } from './helpers'
 
 // Data comes from server/sandbox/data.py
 
-async function reviewCount(page: Page): Promise<number> {
-  // The count reads "0 of 0" until the list has loaded
-  await expect(page.getByRole('checkbox').first()).toBeVisible()
-  const text = await page.getByText(/^\d+ of \d+ to review$/).textContent()
-  return Number(text?.split(' ')[0])
+// How many transactions the navigation says are left in the Inbox
+async function inboxCount(page: Page): Promise<number> {
+  const link = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: /^Inbox/ })
+  return Number((await link.textContent())?.replace('Inbox', ''))
 }
 
 test.beforeEach(async ({ page }) => {
   await logIn(page)
-  await page.goto('/review')
+  await page.goto('/inbox')
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible()
 })
 
-test('a line item grouped into an event leaves the review list and appears on the events page', async ({ page }) => {
-  const before = await reviewCount(page)
-  const pizza = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: 'Select 🍕 pizza night' }) }).first()
-  const itemDate = await pizza.getByText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/).textContent()
+test('a filed transaction leaves the inbox and shows up under its category on Spending', async ({ page }) => {
+  const before = await inboxCount(page)
+  await page.getByRole('button', { name: /^🍕 pizza night/ }).first().click()
+  const itemDate = await page.getByText(/^[A-Z][a-z]{2} \d{1,2}, \d{4} · Venmo/).textContent()
 
-  await pizza.getByRole('checkbox').click()
-  await page.getByRole('button', { name: 'Create event (↵)' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('textbox', { name: 'Event Name' }).fill('Pizza with Priya')
-  await dialog.getByRole('combobox', { name: 'Category' }).click()
-  await page.getByRole('option', { name: 'Dining' }).click()
-  await dialog.getByRole('button', { name: 'Create Event' }).click()
+  await page.getByRole('textbox', { name: 'Name' }).fill('Pizza with Priya')
+  await page.getByRole('button', { name: 'Dining', exact: true }).click()
+  await page.getByRole('button', { name: 'File · $18.50' }).click()
 
-  await expect(page.getByText('Created Event')).toBeVisible()
-  await expect(page.getByText(`${before - 1} of ${before - 1} to review`)).toBeVisible()
+  await expect(page.getByText('Pizza with Priya · Dining')).toBeVisible()
+  await expect.poll(() => inboxCount(page)).toBe(before - 1)
 
-  // The events page shows one month at a time, so open the month the line item fell in
-  const date = new Date(itemDate!)
-  const month = date.toLocaleString('en-US', { month: 'long' })
-  await page.goto(`/events?month=${month}&year=${date.getFullYear()}`)
-  const row = page.getByRole('row').filter({ hasText: 'Pizza with Priya' })
-  await expect(row.getByRole('cell', { name: 'Dining' })).toBeVisible()
-  await expect(row.getByRole('cell', { name: '$18.50' })).toBeVisible()
+  const date = new Date(itemDate!.split(' · ')[0])
+  await page.goto(`/?month=${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`)
+  await page.getByRole('button', { name: /^Dining/ }).click()
+  await expect(page.getByRole('link', { name: /^Pizza with Priya/ })).toContainText('$18.50')
 })
 
 test('stripe classifications suggest the merchant name and mapped category', async ({ page }) => {
-  const suggestion = page.getByRole('group', { name: "Suggested event for TRADER JOE'S #552" }).first()
+  await page.getByRole('button', { name: /^Trader Joe's/ }).first().click()
 
-  await expect(suggestion).toContainText("Trader Joe'sGroceries")
-  await expect(suggestion.getByText('Suggested · Stripe: Groceries')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue("Trader Joe's")
+  await expect(page.getByRole('button', { name: 'Groceries', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('Suggested by Stripe: Groceries')).toBeVisible()
 })
 
-test('an event hint suggestion becomes an event in one click', async ({ page }) => {
-  const before = await reviewCount(page)
-  const suggestion = page.getByRole('group', { name: 'Suggested event for SPOTIFY USA' })
-  await expect(suggestion.getByText('Suggested · Hint: Spotify subscription')).toBeVisible()
-  await expect(suggestion).toContainText('SpotifySubscription')
+test('an event hint suggestion files in one click', async ({ page }) => {
+  const before = await inboxCount(page)
+  await page.getByRole('button', { name: /^Spotify/ }).first().click()
+  await expect(page.getByText('Suggested by Hint: Spotify subscription')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Subscription', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
-  await suggestion.getByRole('button', { name: 'Accept suggestion for SPOTIFY USA' }).click()
+  await page.getByRole('button', { name: 'File · $11.99' }).click()
 
-  await expect(page.getByText(`${before - 1} of ${before - 1} to review`)).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: 'Select SPOTIFY USA' })).toHaveCount(0)
+  await expect.poll(() => inboxCount(page)).toBe(before - 1)
 })
 
-test('correcting a bank suggestion offers a rule that is saved as an event hint', async ({ page }) => {
-  await page.getByRole('button', { name: "Edit suggestion for TRADER JOE'S #552" }).first().click()
-  const editor = page.getByRole('dialog', { name: "Edit suggested event for TRADER JOE'S #552" })
-  await editor.getByRole('textbox', { name: 'Event name' }).fill('Weekly groceries')
-  await editor.getByRole('button', { name: 'Create event' }).click()
+test('"always file" saves a rule for the merchant', async ({ page }) => {
+  await page.getByRole('button', { name: /^Trader Joe's/ }).first().click()
+  await page.getByRole('textbox', { name: 'Name' }).fill('Weekly groceries')
+  await page.getByRole('checkbox', { name: /Always file Trader Joe's/ }).click()
+  await page.getByRole('button', { name: /^File · / }).click()
+  await expect(page.getByText('Weekly groceries · Groceries · rule saved')).toBeVisible()
 
-  await expect(page.getByText("Weekly groceries in Groceries. Always file Trader Joe's this way?")).toBeVisible()
-  await page.getByRole('button', { name: 'Create rule' }).click()
-  await expect(page.getByText('Rule created')).toBeVisible()
-
-  // The toast covers the navigation links, so go straight to the page
   await page.goto('/settings')
   await page.getByRole('tab', { name: 'Event Hints' }).click()
   const rule = page.getByRole('row').filter({ hasText: `responsible_party == "Trader Joe's"` })
   await expect(rule).toContainText('Weekly groceries (Groceries)')
 })
 
-test('refreshing data pulls from every fake provider without duplicating line items', async ({ page }) => {
-  const before = await reviewCount(page)
+test('syncing pulls from every fake provider without duplicating transactions', async ({ page }) => {
+  const before = await inboxCount(page)
 
   await page.getByRole('button', { name: 'Sync accounts' }).first().click()
 
   await expect(page.getByText('Everything is up to date')).toBeVisible()
-  await expect(page.getByText(`${before} of ${before} to review`)).toBeVisible()
+  expect(await inboxCount(page)).toBe(before)
 })
 
 test('connected accounts list the fake providers and bank balances', async ({ page }) => {
@@ -145,4 +134,27 @@ test('a custom Splitwise split files whatever share you keep', async ({ page }) 
   await page.getByRole('button', { name: 'Add to Splitwise' }).click()
 
   await expect(page.getByRole('button', { name: 'File · $20.00' })).toBeVisible()
+})
+
+test('the year view totals the year and draws its charts', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('radio', { name: 'Year' }).click()
+
+  await expect(page.getByText(`Spent in ${new Date().getFullYear()} so far`)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Month by month' }).locator('.recharts-surface')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Year over year' }).locator('.recharts-surface')).toBeVisible()
+})
+
+test('the ledger lists filed and unfiled transactions, and old links land on the new pages', async ({ page }) => {
+  await page.goto('/line_items')
+
+  await expect(page).toHaveURL(/\/accounts\?view=transactions$/)
+  await page.getByRole('searchbox', { name: 'Search' }).fill('pizza')
+  // Older pizza nights are filed by the seed; recent ones wait in the Inbox
+  const pizzas = page.getByRole('link', { name: /pizza night/ })
+  await expect(pizzas.filter({ hasText: 'In Inbox' }).first()).toBeVisible()
+  await expect(pizzas.filter({ hasNotText: 'In Inbox' }).first()).toBeVisible()
+
+  await page.goto('/review')
+  await expect(page).toHaveURL(/\/inbox$/)
 })
