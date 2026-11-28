@@ -10,7 +10,10 @@ async function reviewCount(page: Page): Promise<number> {
   return Number(text?.split(' ')[0])
 }
 
-test.beforeEach(async ({ page }) => logIn(page))
+test.beforeEach(async ({ page }) => {
+  await logIn(page)
+  await page.goto('/review')
+})
 
 test('a line item grouped into an event leaves the review list and appears on the events page', async ({ page }) => {
   const before = await reviewCount(page)
@@ -76,18 +79,34 @@ test('correcting a bank suggestion offers a rule that is saved as an event hint'
 test('refreshing data pulls from every fake provider without duplicating line items', async ({ page }) => {
   const before = await reviewCount(page)
 
-  await page.getByRole('button', { name: 'Refresh Data' }).click()
+  await page.getByRole('button', { name: 'Sync accounts' }).first().click()
 
-  await expect(page.getByText('Refreshed data')).toBeVisible()
+  await expect(page.getByText('Everything is up to date')).toBeVisible()
   await expect(page.getByText(`${before} of ${before} to review`)).toBeVisible()
 })
 
 test('connected accounts list the fake providers and bank balances', async ({ page }) => {
-  await page.getByRole('link', { name: 'Connected Accounts' }).click()
+  await page.goto('/accounts')
 
   const checking = page.getByRole('row').filter({ hasText: 'Sandbox Bank Sandbox Checking 1111' })
   await expect(checking.getByRole('cell', { name: '$4,823.15' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'Venmo - sandbox-user', exact: true })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'Splitwise - Neeraj Sandbox', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Net Worth: $4,181.05' })).toBeVisible()
+})
+
+test('filing a dinner with the friend\'s payback records one expense at the shared cost', async ({ page }) => {
+  await page.goto('/inbox')
+  const inboxLink = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: /^Inbox/ })
+  const before = Number((await inboxLink.textContent())?.replace('Inbox', ''))
+
+  await page.getByRole('button', { name: /^Nopa/ }).first().click()
+  await page.getByRole('checkbox', { name: /Alex paid you back half of this/ }).click()
+  await page.getByRole('button', { name: 'File · $32.25' }).click()
+
+  await expect(page.getByText('Nopa · Dining')).toBeVisible()
+  await expect(inboxLink).toHaveText(`Inbox${before - 2}`)
+  await page.goto('/')
+  await page.getByRole('button', { name: /^Dining/ }).click()
+  await expect(page.getByRole('link', { name: /^Nopa/ })).toContainText('$32.25')
 })

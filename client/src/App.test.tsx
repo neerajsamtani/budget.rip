@@ -24,7 +24,7 @@ jest.mock('./utils/axiosInstance', () => {
 import { render } from '@testing-library/react';
 import React from 'react';
 import App from './App';
-import { fireEvent, screen, waitFor, createTestQueryClient } from './utils/test-utils';
+import { createTestQueryClient, fireEvent, screen, waitFor, within } from './utils/test-utils';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './contexts/AuthContext';
 
@@ -121,7 +121,7 @@ describe('App', () => {
         process.env.VITE_API_ENDPOINT = 'http://localhost:5000/';
         process.env.VITE_STRIPE_PUBLIC_KEY = 'test_stripe_key';
         mockUseLineItemsDispatch.mockReturnValue(mockDispatch);
-        mockUseLineItems.mockReturnValue([]);
+        mockUseLineItems.mockReturnValue({ lineItems: [], isPending: false });
 
         // Reset and configure axios mock properly
         const mockAxiosInstance = require('./utils/axiosInstance').default;
@@ -156,375 +156,89 @@ describe('App', () => {
         mockAxiosInstance.patch.mockResolvedValue({ data: { success: true } });
     });
 
-    describe('Rendering', () => {
-        it('navbar shows brand and navigation links when user is authenticated', async () => {
+    // The sidebar (desktop) and tab bar (phones) are both in the DOM; CSS shows one per screen size
+    const mainNavigations = () => screen.getAllByRole('navigation', { name: 'Main' });
+    const syncButton = async () => (await screen.findAllByRole('button', { name: 'Sync accounts' }))[0];
+
+    describe('Navigation', () => {
+        it('both navigations link to Inbox, Spending and Accounts, and the tab bar also to Settings', async () => {
             renderApp();
 
-            // Wait for auth check to complete and UI to render
-            await waitFor(() => {
-                expect(screen.getByText('Budgit')).toBeInTheDocument();
-            });
-
-            await waitFor(() => {
-                expect(screen.getByRole('link', { name: /review/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /events/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /line items/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /connected accounts/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /graphs/i })).toBeInTheDocument();
-                // When authenticated, we see Log Out button, not Login link
-                expect(screen.getByRole('button', { name: /log out/i })).toBeInTheDocument();
-            });
+            await screen.findAllByRole('button', { name: 'Sync accounts' });
+            const [sidebar, tabBar] = mainNavigations();
+            expect(within(sidebar).getAllByRole('link').map(link => link.textContent)).toEqual(['Inbox', 'Spending', 'Accounts']);
+            expect(within(tabBar).getAllByRole('link').map(link => link.textContent)).toEqual(['Inbox', 'Spending', 'Accounts', 'Settings']);
+            expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
         });
 
-        it('refresh data button is visible when user is authenticated', async () => {
+        it('the inbox link shows how many transactions are left to file', async () => {
+            const lineItem = { date: 1640995200, payment_method: 'credit_card', description: 'Test', responsible_party: 'Store', amount: 5 };
+            mockUseLineItems.mockReturnValue({ lineItems: [{ ...lineItem, id: '1' }, { ...lineItem, id: '2' }], isPending: false });
             renderApp();
 
-            await waitFor(() => {
-                expect(screen.getByRole('button', { name: /refresh data/i })).toBeInTheDocument();
-            });
+            await screen.findAllByRole('button', { name: 'Sync accounts' });
+            const [sidebar] = mainNavigations();
+            expect(within(sidebar).getByRole('link', { name: 'Inbox 2' })).toHaveAttribute('href', '/inbox');
         });
 
-        it('default route shows review page when user is authenticated', async () => {
+        it('spending is the home screen and the current destination is marked', async () => {
             renderApp();
 
-            // The default route should show the review page
-            // We can verify this by checking if the navbar is present and the button is there
-            await waitFor(() => {
-                expect(screen.getByRole('button', { name: /refresh data/i })).toBeInTheDocument();
-            });
+            await screen.findAllByRole('button', { name: 'Sync accounts' });
+            const [sidebar] = mainNavigations();
+            expect(within(sidebar).getByRole('link', { name: 'Spending' })).toHaveAttribute('aria-current', 'page');
+
+            fireEvent.click(within(sidebar).getByRole('link', { name: 'Accounts' }));
+            expect(within(sidebar).getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
+            expect(within(sidebar).getByRole('link', { name: 'Spending' })).not.toHaveAttribute('aria-current');
         });
 
         it('toaster is configured with close button enabled', () => {
             renderApp();
 
-            const toaster = screen.getByTestId('toaster');
-            expect(toaster).toBeInTheDocument();
-
-            // Verify the Toaster component was called with closeButton prop
-            expect(mockToaster).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    closeButton: true,
-                    position: 'top-right',
-                    richColors: true,
-                })
-            );
+            expect(mockToaster).toHaveBeenCalledWith(expect.objectContaining({ closeButton: true, position: 'top-right', richColors: true }));
         });
     });
 
-    describe('Navigation Links', () => {
-        it('all navigation links are accessible when user is authenticated', async () => {
-            renderApp();
-
-            // Test that all navigation links are present and accessible when authenticated
-            await waitFor(() => {
-                expect(screen.getByRole('link', { name: /review/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /events/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /line items/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /connected accounts/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /graphs/i })).toBeInTheDocument();
-                // When authenticated, we see Log Out button instead of Login link
-                expect(screen.getByRole('button', { name: /log out/i })).toBeInTheDocument();
-            });
-        });
-
-        it('marks the current destination active while keeping detail sections active', async () => {
-            renderApp();
-
-            const reviewLink = await screen.findByRole('link', { name: 'Review' });
-            const eventsLink = screen.getByRole('link', { name: 'Events' });
-            const lineItemsLink = screen.getByRole('link', { name: 'Line Items' });
-
-            expect(reviewLink).toHaveAttribute('aria-current', 'page');
-            expect(eventsLink).not.toHaveAttribute('aria-current', 'page');
-
-            fireEvent.click(eventsLink);
-            expect(eventsLink).toHaveAttribute('aria-current', 'page');
-            expect(reviewLink).not.toHaveAttribute('aria-current', 'page');
-
-            fireEvent.click(lineItemsLink);
-            expect(lineItemsLink).toHaveAttribute('aria-current', 'page');
-            expect(eventsLink).not.toHaveAttribute('aria-current', 'page');
-        });
-    });
-
-    describe('Refresh Data Functionality', () => {
-        it('loading spinner appears when refresh button is clicked', async () => {
-            const mockAxiosInstance = require('./utils/axiosInstance').default;
-            // Create a promise that resolves after a delay to keep spinner visible
-            mockAxiosInstance.post.mockImplementation(() =>
-                new Promise(resolve => setTimeout(() => resolve({ data: { data: [] } }), 100))
-            );
-
-            renderApp();
-
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-            fireEvent.click(refreshButton);
-
-            // Should show spinner - use querySelector since it has aria-hidden="true"
-            await waitFor(() => {
-                expect(document.querySelector('.animate-spin')).toBeInTheDocument();
-            });
-        });
-
-        it('refresh triggers API call and updates line items', async () => {
-            const mockLineItems = [
-                {
-                    _id: '1',
-                    id: '1',
-                    date: 1640995200,
-                    payment_method: 'credit_card',
-                    description: 'Test transaction',
-                    responsible_party: 'Test Store',
-                    amount: 50.00,
-                }
-            ];
-
-            const mockAxiosInstance = require('./utils/axiosInstance').default;
-            mockAxiosInstance.post.mockResolvedValueOnce({ data: { data: mockLineItems } });
-
-            renderApp();
-
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-            fireEvent.click(refreshButton);
-
-            await waitFor(() => {
-                expect(mockAxiosInstance.post).toHaveBeenCalledWith(
-                    expect.stringContaining('api/refresh/all')
-                );
-            });
-
-            expect(mockDispatch).toHaveBeenCalledWith({
-                type: 'populate_line_items',
-                fetchedLineItems: mockLineItems
-            });
-        });
-
-        it('success toast appears after data refresh completes', async () => {
+    describe('Syncing accounts', () => {
+        it('syncing refreshes every source, replaces the inbox and confirms', async () => {
+            const lineItems = [{ id: '1', date: 1640995200, payment_method: 'credit_card', description: 'Test', responsible_party: 'Store', amount: 50 }];
             const mockAxiosInstance = require('./utils/axiosInstance').default;
             const { toast } = require('sonner');
-            mockAxiosInstance.post.mockResolvedValueOnce({ data: { data: [] } });
-
+            mockAxiosInstance.post.mockResolvedValueOnce({ data: { data: lineItems } });
             renderApp();
 
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-            fireEvent.click(refreshButton);
+            fireEvent.click(await syncButton());
 
-            await waitFor(() => {
-                expect(toast.success).toHaveBeenCalledWith('Notification', {
-                    description: 'Refreshed data',
-                    duration: 3500,
-                });
-            });
+            await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith({ type: 'populate_line_items', fetchedLineItems: lineItems }));
+            expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/refresh/all');
+            expect(toast.success).toHaveBeenCalledWith('Synced', { description: 'Everything is up to date', action: undefined, duration: 3500 });
         });
 
-        it('loading spinner disappears after successful refresh', async () => {
+        it('the sync button shows progress until the sync finishes', async () => {
+            let finish: (value: unknown) => void = () => {};
             const mockAxiosInstance = require('./utils/axiosInstance').default;
-            mockAxiosInstance.post.mockImplementation(() =>
-                new Promise(resolve => setTimeout(() => resolve({ data: { data: [] } }), 50))
-            );
-
+            mockAxiosInstance.post.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
             renderApp();
 
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-            fireEvent.click(refreshButton);
+            const button = await syncButton();
+            fireEvent.click(button);
 
-            // Should show spinner initially
-            await waitFor(() => {
-                expect(document.querySelector('.animate-spin')).toBeInTheDocument();
-            });
-
-            // Should hide spinner after successful refresh
-            await waitFor(() => {
-                expect(document.querySelector('.animate-spin')).not.toBeInTheDocument();
-            });
+            await waitFor(() => expect(button).toBeDisabled());
+            expect(button).toHaveTextContent('Syncing…');
+            finish({ data: { data: [] } });
+            await waitFor(() => expect(button).toBeEnabled());
         });
 
-        it('API error does not crash the application', async () => {
-            const mockAxiosInstance = require('./utils/axiosInstance').default;
-            mockAxiosInstance.post.mockRejectedValueOnce(new Error('API Error'));
-
-            renderApp();
-
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-            fireEvent.click(refreshButton);
-
-            // Should handle the error without crashing
-            await waitFor(() => {
-                expect(document.querySelector('.animate-spin')).not.toBeInTheDocument();
-            });
-        });
-
-        it('loading spinner disappears after API error', async () => {
-            const mockAxiosInstance = require('./utils/axiosInstance').default;
-            mockAxiosInstance.post.mockImplementation(() =>
-                new Promise((_, reject) => setTimeout(() => reject(new Error('API Error')), 50))
-            );
-
-            renderApp();
-
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-            fireEvent.click(refreshButton);
-
-            // Should show spinner initially
-            await waitFor(() => {
-                expect(document.querySelector('.animate-spin')).toBeInTheDocument();
-            });
-
-            // Should hide spinner after error
-            await waitFor(() => {
-                expect(document.querySelector('.animate-spin')).not.toBeInTheDocument();
-            });
-        });
-    });
-
-    describe('Environment Variables', () => {
-        it('API endpoint is read from environment variable', () => {
-            renderApp();
-
-            // The API endpoint should be used in the axios calls
-            expect(process.env.VITE_API_ENDPOINT).toBe('http://localhost:5000/');
-        });
-
-        it('Stripe public key is read from environment variable', () => {
-            renderApp();
-
-            // The Stripe key should be available
-            expect(process.env.VITE_STRIPE_PUBLIC_KEY).toBe('test_stripe_key');
-        });
-    });
-
-    describe('Accessibility', () => {
-        it('navbar has proper semantic structure', async () => {
-            renderApp();
-            await waitFor(() => {
-                expect(screen.getByText('Budgit')).toBeInTheDocument();
-            });
-        });
-
-        it('buttons have proper labels when user is authenticated', async () => {
-            renderApp();
-            await waitFor(() => {
-                expect(screen.getByRole('button', { name: /refresh data/i })).toBeInTheDocument();
-            });
-        });
-
-        it('links have proper labels when user is authenticated', async () => {
-            renderApp();
-            await waitFor(() => {
-                expect(screen.getByRole('link', { name: /review/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /events/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /line items/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /connected accounts/i })).toBeInTheDocument();
-                expect(screen.getByRole('link', { name: /graphs/i })).toBeInTheDocument();
-                // When authenticated, we see Log Out button instead of Login link
-                expect(screen.getByRole('button', { name: /log out/i })).toBeInTheDocument();
-            });
-        });
-
-        it('spinner has proper accessibility attributes', async () => {
-            const mockAxiosInstance = require('./utils/axiosInstance').default;
-            mockAxiosInstance.post.mockImplementation(() =>
-                new Promise(resolve => setTimeout(() => resolve({ data: { data: [] } }), 100))
-            );
-
-            renderApp();
-
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-            fireEvent.click(refreshButton);
-
-            // Look for spinner by class using querySelector since it has aria-hidden="true"
-            await waitFor(() => {
-                const spinner = document.querySelector('.animate-spin');
-                expect(spinner).toBeInTheDocument();
-            });
-        });
-    });
-
-    describe('State Management', () => {
-        it('initial state shows no loading spinner when authenticated', async () => {
-            renderApp();
-
-            // Wait for auth to complete and refresh button to appear
-            await waitFor(() => {
-                expect(screen.getByRole('button', { name: /refresh data/i })).toBeInTheDocument();
-            });
-
-            // After auth completes, should have no loading spinner for refresh
-            // Note: The auth loading spinner would have gone away by now
-        });
-
-        it('loading state updates correctly during refresh', async () => {
-            const mockAxiosInstance = require('./utils/axiosInstance').default;
-            mockAxiosInstance.post.mockImplementation(() =>
-                new Promise(resolve => setTimeout(() => resolve({ data: { data: [] } }), 50))
-            );
-
-            renderApp();
-
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-
-            // Click to start loading
-            fireEvent.click(refreshButton);
-
-            await waitFor(() => {
-                expect(document.querySelector('.animate-spin')).toBeInTheDocument();
-            });
-
-            // Wait for loading to complete
-            await waitFor(() => {
-                expect(document.querySelector('.animate-spin')).not.toBeInTheDocument();
-            });
-        });
-
-        it('toast notification is triggered after refresh', async () => {
-            const mockAxiosInstance = require('./utils/axiosInstance').default;
-            const { toast } = require('sonner');
-            mockAxiosInstance.post.mockResolvedValueOnce({ data: { data: [] } });
-
-            renderApp();
-
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-            fireEvent.click(refreshButton);
-
-            // Should call toast after successful refresh
-            await waitFor(() => {
-                expect(toast.success).toHaveBeenCalledWith('Notification', {
-                    description: 'Refreshed data',
-                    duration: 3500,
-                });
-            });
-        });
-    });
-
-    describe('Error Handling', () => {
-
-        it('error toast is shown when API request fails', async () => {
+        it('a failed sync shows the error', async () => {
             const mockAxiosInstance = require('./utils/axiosInstance').default;
             const { toast } = require('sonner');
             mockAxiosInstance.post.mockRejectedValueOnce(new Error('API Error'));
-
             renderApp();
 
-            // Wait for auth to complete first
-            const refreshButton = await screen.findByRole('button', { name: /refresh data/i });
-            fireEvent.click(refreshButton);
+            fireEvent.click(await syncButton());
 
-            // Should call error toast on error
-            await waitFor(() => {
-                expect(toast.error).toHaveBeenCalledWith('Error', {
-                    description: 'API Error',
-                    duration: 3500,
-                });
-            });
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Error', { description: 'API Error', duration: 3500 }));
         });
     });
 });
