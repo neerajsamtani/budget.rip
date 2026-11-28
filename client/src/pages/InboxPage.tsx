@@ -7,16 +7,21 @@ import { Spinner } from "@/components/ui/spinner";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useCategoryColor } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
-import { CheckCircle2, ChevronLeft } from "lucide-react";
+import { CheckCircle2, ChevronLeft, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { DateTime } from "luxon";
 import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import CreateManualTransactionModal from "../components/CreateManualTransactionModal";
 import { SplitAndLink } from "../components/inbox/SplitAndLink";
+import PaymentMethodFilter from "../components/PaymentMethodFilter";
 import { Money } from "../components/Money";
 import { SyncButton } from "../components/SyncButton";
 import { LineItemInterface, useLineItems, useLineItemsDispatch } from "../contexts/LineItemsContext";
 import {
-    useAcceptEventSuggestion, useCategories, useCreateEvent, useCreateEventHint, useDeleteEvent, useMonthlyBreakdown
+    useAcceptEventSuggestion, useCategories, useCreateEvent, useCreateEventHint, useDeleteEvent, useEvaluateEventHints, useMonthlyBreakdown, useTags
 } from "../hooks/useApi";
+import { Tag, TagsField } from "../components/TagsField";
+import { calculateEventTotal } from "../utils/eventHelpers";
 import { DateFormatter } from "../utils/formatters";
 import defaultNameCleanup, { formatSuggestionSource, transactionText } from "../utils/stringHelpers";
 import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
@@ -108,6 +113,10 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     const [categoryId, setCategoryId] = useState(suggestion?.category_id ?? "");
     const [linkedIds, setLinkedIds] = useState<string[]>([]);
     const [makeRule, setMakeRule] = useState(false);
+    const [tags, setTags] = useState<Tag[]>([]);
+    const [dateOverride, setDateOverride] = useState("");
+    const [isDuplicate, setIsDuplicate] = useState(false);
+    const { data: existingTags = [], isLoading: tagsLoading } = useTags();
     const { data: categories = [] } = useCategories();
     const { data: breakdown } = useMonthlyBreakdown();
     const categoryColor = useCategoryColor();
@@ -120,8 +129,13 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
 
     // A transaction linked straight after creating it in Splitwise is not in the list until the refetch lands
     const linked = lineItems.filter(other => linkedIds.includes(other.id));
-    const netAmount = linked.reduce((sum, other) => sum + other.amount, lineItem.amount);
+    const netAmount = calculateEventTotal([lineItem, ...linked], isDuplicate && linked.length > 0);
     const category = categories.find(option => option.id === categoryId);
+    // Hints can match a group as a whole (say, transfers that sum to zero), so ask again once anything is linked
+    const groupIds = [lineItem.id, ...linked.map(other => other.id)];
+    const { data: groupSuggestion } = useEvaluateEventHints(groupIds, linked.length > 0);
+    const groupCategoryId = categories.find(option => option.name === groupSuggestion?.category)?.id;
+    const showGroupSuggestion = !!groupSuggestion && linked.length > 0 && (groupSuggestion.name !== name || (!!groupCategoryId && groupCategoryId !== categoryId));
 
     // The suggested category first, then the ones you spend the most in, so most transactions need one tap
     const quickCategories = useMemo(() => {
@@ -138,11 +152,20 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
 
     const file = async () => {
         if (!category) return;
-        const lineItemIds = [lineItem.id, ...linked.map(other => other.id)];
+        const lineItemIds = groupIds;
+        // Accepting a suggestion can't carry tags or the other options, so those file as a new event instead
+        const usesOptions = tags.length > 0 || !!dateOverride || (isDuplicate && linked.length > 0);
         try {
-            const event = suggestion && lineItemIds.length === 1
+            const event = suggestion && lineItemIds.length === 1 && !usesOptions
                 ? await acceptSuggestion.mutateAsync({ suggestionId: suggestion.id, name: name.trim(), categoryId: category.id })
-                : await createEvent.mutateAsync({ name: name.trim(), category: category.name, line_items: lineItemIds, is_duplicate_transaction: false, tags: [] }) as { id: string };
+                : await createEvent.mutateAsync({
+                    name: name.trim(),
+                    category: category.name,
+                    line_items: lineItemIds,
+                    date: dateOverride || undefined,
+                    is_duplicate_transaction: isDuplicate && linked.length > 0,
+                    tags: tags.map(tag => tag.text),
+                }) as { id: string };
             if (makeRule) {
                 await createHint.mutateAsync({
                     name: merchant,
@@ -161,6 +184,13 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
             showErrorToast(error);
         }
     };
+
+    // Notes, and editing or deleting a manual transaction, live on the transaction's own page
+    const detailsLink = (
+        <Link to={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/inbox")}`} className="text-sm text-primary">
+            Transaction details
+        </Link>
+    );
 
     const fileButton = (
         <Button type="submit" disabled={!category || !name.trim() || isPending} className={mobile ? "h-12 w-full text-base" : "min-w-44"}>
@@ -185,6 +215,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                             {DateFormatter.format(lineItem.date * 1000)} · {lineItem.payment_method}
                             {detail && <span className="block truncate">{detail}</span>}
                         </p>
+                        {detailsLink}
                     </div>
                 ) : (
                     <div className="flex items-start gap-4">
@@ -194,6 +225,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                             <p className="mt-0.5 text-sm text-muted-foreground">
                                 {DateFormatter.format(lineItem.date * 1000)} · {lineItem.payment_method}{detail ? ` · ${detail}` : ""}
                             </p>
+                            {detailsLink}
                         </div>
                         <Money amount={lineItem.amount} className="text-2xl font-semibold text-foreground" />
                     </div>
@@ -245,6 +277,55 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                     onUnlink={id => setLinkedIds(ids => ids.filter(linkedId => linkedId !== id))}
                 />
 
+                {showGroupSuggestion && (
+                    <div className="flex items-center gap-3 rounded-lg bg-[#F4F6FA] px-4 py-3 text-sm">
+                        <span className="flex-1">
+                            Suggested for these {groupIds.length}: <span className="font-medium">{groupSuggestion.name}</span>
+                            {groupSuggestion.category && <> in <span className="font-medium">{groupSuggestion.category}</span></>}
+                            <span className="block text-xs text-muted-foreground">{formatSuggestionSource(groupSuggestion)}</span>
+                        </span>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setName(groupSuggestion.name);
+                                if (groupCategoryId) setCategoryId(groupCategoryId);
+                            }}
+                        >
+                            Use
+                        </Button>
+                    </div>
+                )}
+
+                <details className="group rounded-lg border" open={tags.length > 0 || !!dateOverride || isDuplicate || undefined}>
+                    <summary className="cursor-pointer select-none px-4 py-3 text-sm text-muted-foreground">
+                        More options
+                        {(tags.length > 0 || dateOverride || isDuplicate) && <span className="ml-2 text-foreground">· in use</span>}
+                    </summary>
+                    <div className="space-y-5 border-t p-4">
+                        <TagsField
+                            id="inbox-tags"
+                            tags={tags}
+                            tagOptions={existingTags.filter(tag => !tags.some(chosen => chosen.text === tag.name)).map(tag => ({ value: tag.id, label: tag.name }))}
+                            isLoading={tagsLoading}
+                            onRemoveTag={id => setTags(current => current.filter(tag => tag.id !== id))}
+                            onAddTag={option => setTags(current => current.some(tag => tag.text === option.label) ? current : [...current, { id: option.value, text: option.label }])}
+                        />
+                        <div className="space-y-2">
+                            <Label htmlFor="inbox-date" className="text-sm font-medium text-foreground">Date (if not the transaction's)</Label>
+                            <Input id="inbox-date" type="date" value={dateOverride} onChange={event => setDateOverride(event.target.value)} className="h-10 text-base" />
+                        </div>
+                        <label className={cn("flex items-start gap-3 text-sm", linked.length === 0 ? "cursor-not-allowed opacity-50" : "cursor-pointer")}>
+                            <Checkbox className="mt-0.5" checked={isDuplicate} disabled={linked.length === 0} onCheckedChange={checked => setIsDuplicate(checked === true)} />
+                            <span>
+                                Same purchase recorded twice
+                                <span className="block text-xs text-muted-foreground">Count one of the linked transactions instead of adding them up</span>
+                            </span>
+                        </label>
+                    </div>
+                </details>
+
                 {canMakeRule && (
                     <label className="flex cursor-pointer items-center gap-3 text-sm text-foreground">
                         <Checkbox checked={makeRule} onCheckedChange={checked => setMakeRule(checked === true)} />
@@ -261,23 +342,50 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     );
 }
 
-function AllCaughtUp() {
+function AllCaughtUp({ onAdd }: { onAdd: () => void }) {
     return (
         <div className="flex flex-col items-center gap-3 px-6 py-24 text-center">
             <CheckCircle2 className="h-10 w-10 text-emerald-600" />
             <h1 className="text-2xl font-semibold text-foreground">You're all caught up</h1>
             <p className="text-muted-foreground">Everything is filed. Your spending totals are complete.</p>
-            <Link to="/" className="text-primary">See spending →</Link>
+            <div className="flex gap-4">
+                <Link to="/" className="text-primary">See spending →</Link>
+                <button type="button" className="text-primary" onClick={onAdd}>Add a cash transaction</button>
+            </div>
         </div>
     );
 }
 
 export default function InboxPage() {
-    const { lineItems, isPending } = useLineItems();
+    const { lineItems: allLineItems, isPending, error, refetch } = useLineItems();
     const isDesktop = useMediaQuery("(min-width: 64rem)");
     const [selectedId, setSelectedId] = useState<string>();
     // Phones open one transaction at a time over the list
     const [sheetOpen, setSheetOpen] = useState(false);
+    const [addOpen, setAddOpen] = useState(false);
+    const [search, setSearch] = useState("");
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState("All");
+    const [startDate, setStartDate] = useState("");
+    const [endDate, setEndDate] = useState("");
+
+    const filterCount = [paymentMethod !== "All", !!startDate, !!endDate].filter(Boolean).length;
+    const clearFilters = () => {
+        setSearch("");
+        setPaymentMethod("All");
+        setStartDate("");
+        setEndDate("");
+    };
+    const lineItems = useMemo(() => {
+        const words = search.trim().toLowerCase();
+        return allLineItems.filter(lineItem => {
+            const date = DateTime.fromSeconds(lineItem.date, { zone: "utc" }).toISODate() ?? "";
+            return (!words || [lineItem.description, lineItem.responsible_party, Math.abs(lineItem.amount).toFixed(2)].some(field => field?.toLowerCase().includes(words)))
+                && (paymentMethod === "All" || lineItem.payment_method === paymentMethod)
+                && (!startDate || date >= startDate)
+                && (!endDate || date <= endDate);
+        });
+    }, [allLineItems, search, paymentMethod, startDate, endDate]);
 
     const index = Math.max(0, lineItems.findIndex(lineItem => lineItem.id === selectedId));
     const current = lineItems[index];
@@ -289,28 +397,82 @@ export default function InboxPage() {
         if (!next) setSheetOpen(false);
     };
 
-    if (isPending && lineItems.length === 0) {
+    const addModal = <CreateManualTransactionModal show={addOpen} onHide={() => setAddOpen(false)} />;
+    if (isPending && allLineItems.length === 0) {
         return <div className="flex justify-center py-20"><Spinner size="md" /></div>;
     }
-    if (!current) return <AllCaughtUp />;
+    if (allLineItems.length === 0 && !error) {
+        return <><AllCaughtUp onAdd={() => setAddOpen(true)} />{addModal}</>;
+    }
 
     const position = `${index + 1} of ${lineItems.length}`;
     const header = (
-        <div className="flex items-center gap-2 px-4 pb-1 pt-5">
-            <h1 className="text-xl font-semibold text-foreground">Inbox</h1>
-            <span className="mr-auto text-sm text-muted-foreground">{lineItems.length} to file</span>
-            {!isDesktop && <SyncButton compact />}
+        <div className="space-y-3 px-4 pb-2 pt-5">
+            <div className="flex items-center gap-2">
+                <h1 className="text-xl font-semibold text-foreground">Inbox</h1>
+                <span className="mr-auto text-sm text-muted-foreground" aria-live="polite">
+                    {lineItems.length === allLineItems.length ? `${allLineItems.length} to file` : `${lineItems.length} of ${allLineItems.length}`}
+                </span>
+                <Button type="button" variant="ghost" size="sm" aria-label="Add a cash transaction" title="Add a cash transaction" onClick={() => setAddOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                </Button>
+                {!isDesktop && <SyncButton compact />}
+            </div>
+            <div className="flex gap-2">
+                <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                    <Input
+                        type="search"
+                        aria-label="Search the inbox"
+                        placeholder="Search name or amount"
+                        value={search}
+                        onChange={event => setSearch(event.target.value)}
+                        className="h-10 pl-9 text-base"
+                    />
+                </div>
+                <Button type="button" variant="outline" size="sm" className="h-10" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(open => !open)}>
+                    <SlidersHorizontal className="h-4 w-4" />
+                    {filterCount > 0 ? `Filters (${filterCount})` : "Filters"}
+                </Button>
+            </div>
+            {filtersOpen && (
+                <div className="space-y-3 rounded-lg border p-3">
+                    <PaymentMethodFilter paymentMethod={paymentMethod} setPaymentMethod={setPaymentMethod} />
+                    <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                            <Label htmlFor="inbox-start-date" className="text-sm">From</Label>
+                            <Input id="inbox-start-date" type="date" value={startDate} onChange={event => setStartDate(event.target.value)} className="h-10 text-base" />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="inbox-end-date" className="text-sm">To</Label>
+                            <Input id="inbox-end-date" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} className="h-10 text-base" />
+                        </div>
+                    </div>
+                    <Button type="button" variant="ghost" size="sm" onClick={clearFilters} disabled={!search && filterCount === 0}>Clear filters</Button>
+                </div>
+            )}
+            {!!error && (
+                <div role="alert" className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                    <span className="flex-1">The inbox couldn't be loaded.</span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void refetch?.()}>Retry</Button>
+                </div>
+            )}
         </div>
     );
-    const list = (
+    const list = lineItems.length > 0 ? (
         <InboxList
             lineItems={lineItems}
-            selectedId={isDesktop ? current.id : undefined}
+            selectedId={isDesktop ? current?.id : undefined}
             onSelect={id => {
                 setSelectedId(id);
                 setSheetOpen(true);
             }}
         />
+    ) : (
+        <div className="space-y-3 px-4 py-10 text-center text-muted-foreground">
+            <p>No transactions match</p>
+            <Button type="button" variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button>
+        </div>
     );
 
     if (isDesktop) {
@@ -321,21 +483,24 @@ export default function InboxPage() {
                     {list}
                 </div>
                 <div className="min-w-0 flex-1">
-                    <div className="mx-auto h-full max-w-2xl">
-                        <FileForm
-                            key={current.id}
-                            lineItem={current}
-                            lineItems={lineItems}
-                            onDone={goToNext}
-                            footerExtras={(
-                                <>
-                                    <span className="text-sm text-muted-foreground tabular-nums">{position}</span>
-                                    <Button type="button" variant="ghost" className="ml-auto" onClick={() => goToNext([])}>Skip</Button>
-                                </>
-                            )}
-                        />
-                    </div>
+                    {current && (
+                        <div className="mx-auto h-full max-w-2xl">
+                            <FileForm
+                                key={current.id}
+                                lineItem={current}
+                                lineItems={allLineItems}
+                                onDone={goToNext}
+                                footerExtras={(
+                                    <>
+                                        <span className="text-sm text-muted-foreground tabular-nums">{position}</span>
+                                        <Button type="button" variant="ghost" className="ml-auto" onClick={() => goToNext([])}>Skip</Button>
+                                    </>
+                                )}
+                            />
+                        </div>
+                    )}
                 </div>
+                {addModal}
             </div>
         );
     }
@@ -344,7 +509,7 @@ export default function InboxPage() {
         <>
             {header}
             {list}
-            {sheetOpen && (
+            {sheetOpen && current && (
                 <div role="dialog" aria-modal="true" aria-label={transactionText(current).title} className="fixed inset-0 z-40 flex flex-col bg-white">
                     <div className="flex h-12 shrink-0 items-center border-b px-2">
                         <Button type="button" variant="ghost" size="sm" onClick={() => setSheetOpen(false)}>
@@ -354,10 +519,11 @@ export default function InboxPage() {
                         <Button type="button" variant="ghost" size="sm" onClick={() => goToNext([])}>Skip</Button>
                     </div>
                     <div className="min-h-0 flex-1">
-                        <FileForm key={current.id} lineItem={current} lineItems={lineItems} onDone={goToNext} mobile />
+                        <FileForm key={current.id} lineItem={current} lineItems={allLineItems} onDone={goToNext} mobile />
                     </div>
                 </div>
             )}
+            {addModal}
         </>
     );
 }

@@ -7,8 +7,9 @@ import { Link2, Search, Users, X } from "lucide-react";
 import { DateTime } from "luxon";
 import React, { useId, useMemo, useState } from "react";
 import { LineItemInterface } from "../../contexts/LineItemsContext";
-import { useCreateSplitwiseExpense, useSplitwiseFriends } from "../../hooks/useApi";
+import { useCreateSplitwiseExpense, useSplitwiseCurrentUser, useSplitwiseFriends } from "../../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../../utils/formatters";
+import { parseMoneyToCents } from "../../utils/money";
 import { findRelated } from "../../utils/relatedTransactions";
 import { transactionText } from "../../utils/stringHelpers";
 import { showErrorToast, showSuccessToast } from "../../utils/toast-helpers";
@@ -82,29 +83,64 @@ function LinkPicker({ lineItem, lineItems, linkedIds, onLink, onClose }: Omit<Sp
     );
 }
 
-function SplitwisePanel({ lineItem, name, onCreated, onClose }: { lineItem: LineItemInterface; name: string; onCreated: (lineItemId: string | null | undefined) => void; onClose: () => void }) {
+interface SplitwisePanelProps {
+    // The charges being split: this transaction plus any charges linked to it
+    charges: LineItemInterface[];
+    name: string;
+    onCreated: (lineItemId: string | null | undefined) => void;
+    onClose: () => void;
+}
+
+function SplitwisePanel({ charges, name, onCreated, onClose }: SplitwisePanelProps) {
+    const chargedTotal = charges.reduce((sum, charge) => sum + charge.amount, 0);
     const [description, setDescription] = useState(name);
+    const [amount, setAmount] = useState(chargedTotal.toFixed(2));
+    const [date, setDate] = useState(DateTime.fromSeconds(Math.min(...charges.map(charge => charge.date)), { zone: "utc" }).toISODate() ?? "");
     const [friendIds, setFriendIds] = useState<number[]>([]);
-    const descriptionId = useId();
+    const [splitMethod, setSplitMethod] = useState<"equal" | "custom">("equal");
+    const [owedShares, setOwedShares] = useState<Record<number, string>>({});
+    const fieldId = useId();
     const { data: friends = [], isPending: friendsPending, isError: friendsError } = useSplitwiseFriends(true);
+    const { data: currentUser } = useSplitwiseCurrentUser(true);
     const createExpense = useCreateSplitwiseExpense();
 
+    const amountCents = parseMoneyToCents(amount);
     const ways = friendIds.length + 1;
     // Mirrors the server's equal split: shares round half up to the cent and the last friend absorbs the remainder,
     // so you (listed first) pay the rounded share and your friends owe the rest
-    const amountCents = Math.round(lineItem.amount * 100);
-    const share = Math.round(amountCents / ways) / 100;
-    const owed = (amountCents - share * 100) / 100;
+    const equalShareCents = amountCents === null ? 0 : Math.round(amountCents / ways);
+    const participantIds = currentUser ? [currentUser.id, ...friendIds] : [];
+    const customCents = participantIds.map(userId => parseMoneyToCents(owedShares[userId] ?? ""));
+    const remainingCents = (amountCents ?? 0) - customCents.reduce<number>((sum, cents) => sum + (cents ?? 0), 0);
+    const yourShareCents = splitMethod === "equal" ? equalShareCents : customCents[0] ?? 0;
+    const splitIsValid = splitMethod === "equal" || (participantIds.length > 0 && customCents.every(cents => cents !== null) && remainingCents === 0);
+    const canCreate = !!description.trim() && !!amountCents && friendIds.length > 0 && !!currentUser && splitIsValid && !createExpense.isPending;
+
+    const shareInput = (userId: number, label: string) => (
+        <div key={userId} className="flex items-center gap-3">
+            <Label htmlFor={`${fieldId}-share-${userId}`} className="flex-1 text-sm font-normal text-foreground">{label}</Label>
+            <Input
+                id={`${fieldId}-share-${userId}`}
+                inputMode="decimal"
+                placeholder="0.00"
+                className="h-10 w-28 text-right text-base tabular-nums"
+                value={owedShares[userId] ?? ""}
+                onChange={event => setOwedShares(shares => ({ ...shares, [userId]: event.target.value }))}
+            />
+        </div>
+    );
 
     const create = async () => {
         try {
             const expense = await createExpense.mutateAsync({
                 description: description.trim(),
-                amount: Number(lineItem.amount.toFixed(2)),
+                amount: Number(amount),
                 friend_ids: friendIds,
-                split_method: "equal",
-                owed_shares: null,
-                date: DateTime.fromSeconds(lineItem.date, { zone: "utc" }).toISODate() ?? undefined,
+                split_method: splitMethod,
+                owed_shares: splitMethod === "custom"
+                    ? Object.fromEntries(participantIds.map(userId => [String(userId), Number(owedShares[userId])]))
+                    : null,
+                date: date || undefined,
                 currency_code: "USD",
             });
             onCreated(expense.line_item_id);
@@ -116,11 +152,21 @@ function SplitwisePanel({ lineItem, name, onCreated, onClose }: { lineItem: Line
     return (
         <div className="space-y-4 rounded-lg border p-4">
             <div className="space-y-1.5">
-                <Label htmlFor={descriptionId} className="text-sm text-muted-foreground">Splitwise description</Label>
-                <Input id={descriptionId} value={description} onChange={event => setDescription(event.target.value)} className="h-10 text-base" />
+                <Label htmlFor={`${fieldId}-description`} className="text-sm text-muted-foreground">Splitwise description</Label>
+                <Input id={`${fieldId}-description`} value={description} onChange={event => setDescription(event.target.value)} className="h-10 text-base" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                    <Label htmlFor={`${fieldId}-amount`} className="text-sm text-muted-foreground">Amount</Label>
+                    <Input id={`${fieldId}-amount`} inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} className="h-10 text-base tabular-nums" />
+                </div>
+                <div className="space-y-1.5">
+                    <Label htmlFor={`${fieldId}-date`} className="text-sm text-muted-foreground">Date</Label>
+                    <Input id={`${fieldId}-date`} type="date" value={date} onChange={event => setDate(event.target.value)} className="h-10 text-base" />
+                </div>
             </div>
             <fieldset>
-                <legend className="mb-2 text-sm text-muted-foreground">Split equally with</legend>
+                <legend className="mb-2 text-sm text-muted-foreground">Split with</legend>
                 {friendsPending ? <Spinner size="sm" /> : friendsError ? (
                     <p className="text-sm text-destructive">Splitwise friends couldn't be loaded</p>
                 ) : (
@@ -145,14 +191,39 @@ function SplitwisePanel({ lineItem, name, onCreated, onClose }: { lineItem: Line
                     </div>
                 )}
             </fieldset>
+            <div role="radiogroup" aria-label="How to split" className="inline-flex rounded-md border p-0.5">
+                {(["equal", "custom"] as const).map(method => (
+                    <button
+                        key={method}
+                        type="button"
+                        role="radio"
+                        aria-checked={splitMethod === method}
+                        onClick={() => setSplitMethod(method)}
+                        className={cn("rounded px-3 py-1 text-sm", splitMethod === method ? "bg-foreground text-white" : "text-foreground")}
+                    >
+                        {method === "equal" ? "Equally" : "Custom amounts"}
+                    </button>
+                ))}
+            </div>
+            {splitMethod === "custom" && friendIds.length > 0 && currentUser && (
+                <div className="space-y-2">
+                    {shareInput(currentUser.id, "Your share")}
+                    {friends.filter(friend => friendIds.includes(friend.id)).map(friend => shareInput(friend.id, friend.first_name))}
+                    <p className={cn("text-right text-sm tabular-nums", remainingCents === 0 ? "text-muted-foreground" : "text-amber-700")}>
+                        {remainingCents === 0 ? "Adds up to the amount" : `${CurrencyFormatter.format(Math.abs(remainingCents) / 100)} ${remainingCents > 0 ? "left to assign" : "too much"}`}
+                    </p>
+                </div>
+            )}
             <p className="text-sm text-muted-foreground" aria-live="polite">
-                {friendIds.length === 0
+                {friendIds.length === 0 || amountCents === null
                     ? "Choose who you split it with."
-                    : <>Split {ways} ways: <span className="font-medium text-foreground">{CurrencyFormatter.format(share)}</span> each, so they owe you <span className="font-medium text-foreground">{CurrencyFormatter.format(owed)}</span>.</>}
+                    : splitMethod === "equal"
+                        ? <>Split {ways} ways: <span className="font-medium text-foreground">{CurrencyFormatter.format(equalShareCents / 100)}</span> each, so they owe you <span className="font-medium text-foreground">{CurrencyFormatter.format((amountCents - equalShareCents) / 100)}</span>.</>
+                        : splitIsValid && <>You pay <span className="font-medium text-foreground">{CurrencyFormatter.format(yourShareCents / 100)}</span>, so they owe you <span className="font-medium text-foreground">{CurrencyFormatter.format((amountCents - yourShareCents) / 100)}</span>.</>}
             </p>
             <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-                <Button type="button" size="sm" onClick={() => void create()} disabled={friendIds.length === 0 || !description.trim() || createExpense.isPending}>
+                <Button type="button" size="sm" onClick={() => void create()} disabled={!canCreate}>
                     {createExpense.isPending ? <Spinner size="sm" /> : "Add to Splitwise"}
                 </Button>
             </div>
@@ -188,7 +259,7 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
 
             {panel === "splitwise" && (
                 <SplitwisePanel
-                    lineItem={lineItem}
+                    charges={[lineItem, ...linked].filter(charge => charge.amount > 0)}
                     name={name}
                     onClose={() => setPanel(null)}
                     onCreated={lineItemId => {

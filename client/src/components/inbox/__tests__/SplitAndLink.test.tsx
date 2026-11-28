@@ -37,6 +37,7 @@ describe('SplitAndLink', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockAxiosInstance.get.mockImplementation(async (url: string) => {
+            if (url === 'api/splitwise/current-user') return { data: { data: { id: 1 } } };
             if (url === 'api/splitwise/friends') {
                 return { data: { data: [
                     { id: 4, first_name: 'Alex', last_name: '', name: 'Alex', email: null },
@@ -106,5 +107,57 @@ describe('SplitAndLink', () => {
             date: '2023-11-14',
             currency_code: 'USD',
         });
+    });
+
+    it('a custom split sends each person\'s amount, including yours, once they add up to the total', async () => {
+        mockAxiosInstance.post.mockResolvedValue({ data: { data: { id: 8, description: 'Dinner', line_item_id: null } } });
+        render(<Harness lineItems={[dinner]} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Split on Splitwise' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Alex' }));
+        await userEvent.click(screen.getByRole('radio', { name: 'Custom amounts' }));
+        await userEvent.type(await screen.findByRole('textbox', { name: 'Your share' }), '30');
+        await userEvent.type(screen.getByRole('textbox', { name: 'Alex' }), '50');
+
+        expect(screen.getByText('$10.00 left to assign')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Add to Splitwise' })).toBeDisabled();
+        await userEvent.clear(screen.getByRole('textbox', { name: 'Alex' }));
+        await userEvent.type(screen.getByRole('textbox', { name: 'Alex' }), '60');
+        expect(screen.getByText(/You pay/)).toHaveTextContent('You pay $30.00, so they owe you $60.00.');
+        await userEvent.click(screen.getByRole('button', { name: 'Add to Splitwise' }));
+
+        await waitFor(() => expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/splitwise/expenses', {
+            description: 'Dinner',
+            amount: 90,
+            friend_ids: [4],
+            split_method: 'custom',
+            owed_shares: { '1': 30, '4': 60 },
+            date: '2023-11-14',
+            currency_code: 'USD',
+        }));
+    });
+
+    it('the amount and date to split can be changed, and start from every charge linked to this one', async () => {
+        mockAxiosInstance.post.mockResolvedValue({ data: { data: { id: 9, description: 'Dinner', line_item_id: null } } });
+        const tip: LineItemInterface = { ...groceries, id: 'li_tip', date: dinner.date - DAY, amount: 10, description: 'TIP' };
+        render(<Harness lineItems={[dinner, tip]} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Link a transaction' }));
+        await userEvent.type(screen.getByRole('textbox', { name: 'Find a transaction to link' }), 'tip');
+        await userEvent.click(screen.getByRole('button', { name: 'Link' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Split on Splitwise' }));
+
+        expect(screen.getByRole('textbox', { name: 'Amount' })).toHaveValue('100.00');
+        expect(screen.getByLabelText('Date')).toHaveValue('2023-11-13');
+        await userEvent.clear(screen.getByRole('textbox', { name: 'Amount' }));
+        await userEvent.type(screen.getByRole('textbox', { name: 'Amount' }), '80');
+        await userEvent.click(await screen.findByRole('button', { name: 'Alex' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Add to Splitwise' }));
+
+        await waitFor(() => expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/splitwise/expenses', expect.objectContaining({
+            amount: 80, date: '2023-11-13', split_method: 'equal',
+        })));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Add to Splitwise' })).not.toBeInTheDocument());
     });
 });

@@ -29,12 +29,16 @@ describe('InboxPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockUseLineItems.mockReturnValue({ lineItems: [dinner, payback, coffee], isPending: false, refetch: jest.fn() });
+        mockAxiosInstance.post.mockImplementation(async (url: string) => url === 'api/event-hints/evaluate'
+            ? { data: { data: { suggestion: null } } }
+            : { data: { id: 'evt_1', name: 'Dinner with Alex' } });
         mockAxiosInstance.get.mockImplementation(async (url: string) => {
             if (url === 'api/categories') return { data: { data: [{ id: 'cat_dining', name: 'Dining' }, { id: 'cat_rent', name: 'Rent' }] } };
             if (url === 'api/monthly_breakdown') return { data: {} };
+            if (url === 'api/tags') return { data: { data: [{ id: 'tag_1', name: 'friends' }] } };
+            if (url === 'api/payment_methods') return { data: { data: [{ id: 'pm_card', name: 'Credit Card' }, { id: 'pm_venmo', name: 'Venmo' }] } };
             return { data: { data: [] } };
         });
-        mockAxiosInstance.post.mockResolvedValue({ data: { id: 'evt_1', name: 'Dinner with Alex' } });
     });
 
     describe('on a wide screen', () => {
@@ -72,6 +76,69 @@ describe('InboxPage', () => {
             expect(file).toBeDisabled();
             await userEvent.click(await screen.findByRole('button', { name: 'Rent' }));
             expect(file).toBeEnabled();
+        });
+        it('tags, a different date and "same purchase twice" are filed with the expense', async () => {
+            render(<InboxPage />);
+
+            await userEvent.click(await screen.findByRole('button', { name: 'Dining' }));
+            await userEvent.click(within(screen.getByRole('list', { name: 'Suggested links' })).getByRole('button', { name: 'Link' }));
+            await userEvent.click(screen.getByText('More options'));
+            await userEvent.type(screen.getByPlaceholderText('Type a tag and press Enter to add'), 'trip{Enter}');
+            await userEvent.type(screen.getByLabelText("Date (if not the transaction's)"), '2023-11-20');
+            await userEvent.click(screen.getByRole('checkbox', { name: /Same purchase recorded twice/ }));
+            await userEvent.click(screen.getByRole('button', { name: 'File · $64.50' }));
+
+            await waitFor(() => expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/events', {
+                name: 'Nopa', category: 'Dining', line_items: ['li_dinner', 'li_alex'], date: '2023-11-20', is_duplicate_transaction: true, tags: ['trip'],
+            }));
+        });
+
+        it('linking transactions asks the rules about the group and offers what they suggest', async () => {
+            mockAxiosInstance.post.mockImplementation(async (url: string) => url === 'api/event-hints/evaluate'
+                ? { data: { data: { suggestion: { name: 'Dinner split', category: 'Rent', source: 'event_hint', matched_hint_name: 'Shared dinners', matched_hint_id: 'eh_1' } } } }
+                : { data: { id: 'evt_1' } });
+            render(<InboxPage />);
+
+            await userEvent.click(await screen.findByRole('button', { name: 'Dining' }));
+            await userEvent.click(within(screen.getByRole('list', { name: 'Suggested links' })).getByRole('button', { name: 'Link' }));
+            await userEvent.click(await screen.findByRole('button', { name: 'Use' }));
+
+            expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/event-hints/evaluate', { line_item_ids: ['li_dinner', 'li_alex'] });
+            expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Dinner split');
+            expect(screen.getByRole('button', { name: 'Rent' })).toHaveAttribute('aria-pressed', 'true');
+        });
+
+        it('searching narrows the list, and the form follows the first match', async () => {
+            render(<InboxPage />);
+
+            await userEvent.type(screen.getByRole('searchbox', { name: 'Search the inbox' }), 'blue');
+
+            expect(screen.getByText('1 of 3')).toBeInTheDocument();
+            expect(screen.getByRole('heading', { level: 1, name: 'Blue Bottle' })).toBeInTheDocument();
+        });
+
+        it('a transaction links to its details page, which comes back to the inbox', async () => {
+            render(<InboxPage />);
+
+            expect(await screen.findByRole('link', { name: 'Transaction details' })).toHaveAttribute('href', '/line_items/li_dinner?returnTo=%2Finbox');
+        });
+
+        it('a cash transaction can be added from the inbox', async () => {
+            render(<InboxPage />);
+
+            await userEvent.click(screen.getByRole('button', { name: 'Add a cash transaction' }));
+
+            expect(await screen.findByRole('dialog')).toHaveTextContent('Manual Transaction');
+        });
+
+        it('a failed load says so and retries', async () => {
+            const refetch = jest.fn();
+            mockUseLineItems.mockReturnValue({ lineItems: [dinner], isPending: false, error: new Error('down'), refetch });
+            render(<InboxPage />);
+
+            await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }));
+
+            expect(refetch).toHaveBeenCalled();
         });
     });
 

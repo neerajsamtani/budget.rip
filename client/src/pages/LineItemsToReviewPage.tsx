@@ -330,7 +330,7 @@ export default function LineItemsToReviewPage() {
                                     showCheckBox={true}
                                     isChecked={!!lineItem.isSelected}
                                     handleToggle={() => handleToggle(lineItem.id)}
-                                    detailPath={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/")}`}
+                                    detailPath={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/review")}`}
                                     suggestion={suggestionFor(lineItem)}
                                 />
                             ))
@@ -383,7 +383,7 @@ export default function LineItemsToReviewPage() {
                                         showCheckBox={true}
                                         isChecked={!!lineItem.isSelected}
                                         onToggle={handleToggle}
-                                        detailPath={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/")}`}
+                                        detailPath={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/review")}`}
                                         suggestion={suggestionFor(lineItem)}
                                     />
                                 ))

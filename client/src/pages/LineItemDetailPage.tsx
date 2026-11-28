@@ -77,7 +77,9 @@ function getSafeReturnTo(value: string | null) {
 }
 
 function getBackLabel(path: string) {
-    if (path === "/") return "Review";
+    if (path === "/inbox") return "Inbox";
+    if (path === "/review") return "Review";
+    if (path === "/") return "Spending";
     if (path.startsWith("/events/")) return "Event";
     return "Line Items";
 }

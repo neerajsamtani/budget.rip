@@ -130,3 +130,19 @@ test('splitting a charge on Splitwise links the new expense so only your share i
   await page.getByRole('button', { name: /^Dining/ }).click()
   await expect(page.getByRole('link', { name: /^Nopa/ }).filter({ hasText: '$21.50' })).toBeVisible()
 })
+
+test('a custom Splitwise split files whatever share you keep', async ({ page }) => {
+  await page.goto('/inbox')
+  await page.getByRole('button', { name: /^Trader Joe's/ }).first().click()
+  const charge = Number((await page.getByRole('button', { name: /^File · / }).textContent())?.replace(/[^\d.]/g, ''))
+
+  await page.getByRole('button', { name: 'Split on Splitwise' }).click()
+  await page.getByRole('button', { name: 'Priya', exact: true }).click()
+  await page.getByRole('radio', { name: 'Custom amounts' }).click()
+  await page.getByRole('textbox', { name: 'Your share' }).fill('20.00')
+  await page.getByRole('textbox', { name: 'Priya' }).fill((charge - 20).toFixed(2))
+  await expect(page.getByText('Adds up to the amount')).toBeVisible()
+  await page.getByRole('button', { name: 'Add to Splitwise' }).click()
+
+  await expect(page.getByRole('button', { name: 'File · $20.00' })).toBeVisible()
+})

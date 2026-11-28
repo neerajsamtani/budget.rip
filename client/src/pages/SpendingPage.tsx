@@ -168,6 +168,7 @@ export default function SpendingPage() {
             <div className="mt-8 flex gap-6 text-sm">
                 <Link to="/graphs" className="text-primary">Trends →</Link>
                 <Link to={`/events?month=${month.toFormat("LLLL")}&year=${month.year}`} className="text-primary">All expenses →</Link>
+                <Link to="/line_items" className="text-primary">All transactions →</Link>
             </div>
         </div>
     );
