@@ -13,7 +13,8 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: 'http://dev.localhost:5173',
-    trace: 'retain-on-failure',
+    // Tracing runs its own 800px screencast, which a recording would share, shrinking the page inside the video
+    trace: process.env.CAPTURE ? 'off' : 'retain-on-failure',
     screenshot: 'only-on-failure',
     // Space out actions so recordings are easy to follow
     launchOptions: process.env.CAPTURE ? { slowMo: 500 } : {},
