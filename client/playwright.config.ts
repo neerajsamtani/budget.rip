@@ -15,6 +15,8 @@ export default defineConfig({
     baseURL: 'http://dev.localhost:5173',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // Space out actions so recordings are easy to follow
+    launchOptions: process.env.CAPTURE ? { slowMo: 500 } : {},
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {

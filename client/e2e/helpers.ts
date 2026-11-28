@@ -14,3 +14,15 @@ export async function logIn(page: Page) {
 export function mediaPath(file: string): string {
   return `${process.env.PR_MEDIA_DIR ?? 'pr-media'}/${file}`
 }
+
+// Records only `steps` as a WebM, so set up (log in, navigate) first. Capture mode delays each action (slowMo in
+// playwright.config.ts) and the pauses around the steps let a viewer see the starting screen and the result.
+export async function record(page: Page, file: string, steps: () => Promise<void>) {
+  await page.screencast.start({ path: mediaPath(file), size: { width: 1280, height: 720 } })
+  // Show the cursor but not the Playwright call behind each action
+  await page.screencast.showActions({ style: { title: 'display: none' } })
+  await page.waitForTimeout(1000)
+  await steps()
+  await page.waitForTimeout(2000)
+  await page.screencast.stop()
+}
