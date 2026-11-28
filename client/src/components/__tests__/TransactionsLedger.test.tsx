@@ -21,9 +21,9 @@ describe('TransactionsLedger', () => {
         render(<TransactionsLedger />);
 
         const pizza = await screen.findByRole('link', { name: /pizza night/ });
-        expect(pizza).toHaveTextContent('pizza nightVenmo · PriyaIn Inbox$18.50');
+        expect(pizza).toHaveTextContent('pizza nightUnfiled · Venmo · Priya$18.50');
         expect(pizza).toHaveAttribute('href', '/line_items/li_pizza?returnTo=%2Faccounts%3Fview%3Dtransactions');
-        expect(screen.getByRole('link', { name: /Sandbox Apartments/ })).not.toHaveTextContent('In Inbox');
+        expect(screen.getByRole('link', { name: /Sandbox Apartments/ })).not.toHaveTextContent('Unfiled');
         expect(screen.getByRole('region', { name: 'Sat, Mar 9, 2024' })).toContainElement(pizza);
     });
 

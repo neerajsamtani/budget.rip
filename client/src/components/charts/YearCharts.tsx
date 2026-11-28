@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { useCategoryColor } from "@/lib/category-colors";
 import { Table2 } from "lucide-react";
 import React, { useMemo, useState } from "react";
 import { MonthlyBreakdownData } from "../../hooks/useApi";
@@ -24,7 +25,12 @@ export default function YearCharts({ breakdown, categories, year, events }: Year
 
     const categoryData = useMemo(() => filterByCategories(breakdown, categories), [breakdown, categories]);
     const yearData = useMemo(() => filterByYear(categoryData, year), [categoryData, year]);
-    const chartConfig = useMemo(() => buildChartConfig(Object.keys(yearData).filter(key => Array.isArray(yearData[key]))), [yearData]);
+    const categoryColor = useCategoryColor();
+    // Each category keeps the color it has in the lists below, rather than one picked by its position in this chart
+    const chartConfig = useMemo(
+        () => buildChartConfig(Object.keys(yearData).filter(key => Array.isArray(yearData[key])), categoryColor),
+        [yearData, categoryColor]
+    );
     const colorMap = useMemo(() => Object.fromEntries(Object.entries(chartConfig).map(([name, config]) => [name, config?.color ?? ""])), [chartConfig]);
 
     return (

@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useCategoryColor } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
-import { CheckCircle2, ChevronLeft, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { Banknote, CheckCircle2, ChevronLeft, CreditCard, LucideIcon, Plus, Search, Send, SlidersHorizontal, Users } from "lucide-react";
 import { DateTime } from "luxon";
 import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -18,7 +18,7 @@ import { Money } from "../components/Money";
 import { SyncButton } from "../components/SyncButton";
 import { LineItemInterface, useLineItems, useLineItemsDispatch } from "../contexts/LineItemsContext";
 import {
-    useAcceptEventSuggestion, useCategories, useCreateEvent, useCreateEventHint, useDeleteEvent, useEvaluateEventHints, useMonthlyBreakdown, useTags
+    useAcceptEventSuggestion, useCategories, useCreateEvent, useCreateEventHint, useDeleteEvent, useEvaluateEventHints, useEvents, useTags
 } from "../hooks/useApi";
 import { Tag, TagsField } from "../components/TagsField";
 import { calculateEventTotal } from "../utils/eventHelpers";
@@ -28,11 +28,14 @@ import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
 
 const DayFormatter = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
-function Avatar({ name }: { name: string }) {
-    const initial = name.replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase() || "·";
+// Where the money moved says more at a glance than the merchant's initial would
+const SOURCE_ICONS: Record<string, LucideIcon> = { stripe_api: CreditCard, venmo_api: Send, splitwise_api: Users, manual: Banknote };
+
+function SourceIcon({ source }: { source?: string }) {
+    const Icon = SOURCE_ICONS[source ?? ""] ?? Banknote;
     return (
-        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EEF1F6] text-sm font-semibold text-[#3D5A96]">
-            {initial}
+        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EEF1F6] text-[#3D5A96]">
+            <Icon className="h-4 w-4" />
         </span>
     );
 }
@@ -73,16 +76,17 @@ function InboxList({ lineItems, selectedId, onSelect }: { lineItems: LineItemInt
                                             selected ? "border-primary bg-primary-light/70" : "border-transparent hover:bg-gray-50"
                                         )}
                                     >
-                                        <Avatar name={title} />
+                                        <SourceIcon source={lineItem.source} />
                                         <span className="min-w-0 flex-1">
                                             <span className="block truncate font-medium text-foreground">{title}</span>
                                             <span className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
-                                                {suggested ? (
+                                                {suggested && (
                                                     <>
                                                         <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: categoryColor(suggested) }} />
-                                                        {suggested}?
+                                                        {suggested}? ·
                                                     </>
-                                                ) : sourceLine(lineItem)}
+                                                )}
+                                                <span className="truncate">{sourceLine(lineItem)}</span>
                                             </span>
                                         </span>
                                         <Money amount={lineItem.amount} className="font-medium text-foreground" />
@@ -100,7 +104,7 @@ function InboxList({ lineItems, selectedId, onSelect }: { lineItems: LineItemInt
 interface FileFormProps {
     lineItem: LineItemInterface;
     lineItems: LineItemInterface[];
-    // Phones show position and Skip in the sheet's top bar instead of the footer
+    // Skip (and on wide screens the position) sit beside File, within thumb reach on phones
     footerExtras?: React.ReactNode;
     mobile?: boolean;
     onDone: (filedIds: string[]) => void;
@@ -116,9 +120,15 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     const [tags, setTags] = useState<Tag[]>([]);
     const [dateOverride, setDateOverride] = useState("");
     const [isDuplicate, setIsDuplicate] = useState(false);
+    const [splitOpen, setSplitOpen] = useState(false);
     const { data: existingTags = [], isLoading: tagsLoading } = useTags();
     const { data: categories = [] } = useCategories();
-    const { data: breakdown } = useMonthlyBreakdown();
+    // Filed in the last 90 days, to put the categories you use most often first (day-rounded so the query is shared)
+    const [recentStart, recentEnd] = useMemo(() => {
+        const today = DateTime.utc().startOf("day");
+        return [today.minus({ days: 90 }).toUnixInteger(), today.endOf("day").toUnixInteger()];
+    }, []);
+    const { data: recentEvents = [] } = useEvents(recentStart, recentEnd);
     const categoryColor = useCategoryColor();
     const createEvent = useCreateEvent();
     const acceptSuggestion = useAcceptEventSuggestion();
@@ -139,20 +149,21 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
 
     // The suggested category first, then the ones you spend the most in, so most transactions need one tap
     const quickCategories = useMemo(() => {
-        const spent = (categoryName: string) => (breakdown?.[categoryName] ?? []).reduce((sum, month) => sum + month.amount, 0);
-        const ranked = [...categories].sort((a, b) => spent(b.name) - spent(a.name));
+        const uses = (categoryName: string) => recentEvents.filter(event => event.category === categoryName).length;
+        const ranked = [...categories].sort((a, b) => uses(b.name) - uses(a.name));
         const suggested = ranked.find(option => option.id === suggestion?.category_id);
         return [...(suggested ? [suggested] : []), ...ranked.filter(option => option !== suggested)].slice(0, 5);
-    }, [categories, breakdown, suggestion?.category_id]);
+    }, [categories, recentEvents, suggestion?.category_id]);
     const otherCategories = categories.filter(option => !quickCategories.includes(option));
 
     const merchant = lineItem.source === "stripe_api" ? lineItem.responsible_party : "";
     const canMakeRule = !!merchant && suggestion?.source !== "event_hint";
     const isPending = createEvent.isPending || acceptSuggestion.isPending;
 
-    const file = async () => {
+    const file = async (extraIds: string[] = []) => {
         if (!category) return;
-        const lineItemIds = groupIds;
+        // A Splitwise expense created and filed in one step isn't in the list yet, so its id is passed in
+        const lineItemIds = [...groupIds, ...extraIds];
         // Accepting a suggestion can't carry tags or the other options, so those file as a new event instead
         const usesOptions = tags.length > 0 || !!dateOverride || (isDuplicate && linked.length > 0);
         try {
@@ -192,8 +203,12 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
         </Link>
     );
 
-    const fileButton = (
-        <Button type="submit" disabled={!category || !name.trim() || isPending} className={mobile ? "h-12 w-full text-base" : "min-w-44"}>
+    const canFile = !!category && !!name.trim() && !isPending;
+    // While a split is being set up, its own button files with it, so File would only file the full amount by mistake
+    const fileButton = splitOpen ? (
+        <span className={cn("text-sm text-muted-foreground", mobile ? "flex-1 text-center" : "ml-2")}>Finish the split above to file</span>
+    ) : (
+        <Button type="submit" disabled={!canFile} className={mobile ? "h-12 flex-1 text-base" : "min-w-44"}>
             {isPending ? <Spinner size="sm" /> : <>File · <Money amount={netAmount} /></>}
         </Button>
     );
@@ -219,7 +234,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                     </div>
                 ) : (
                     <div className="flex items-start gap-4">
-                        <Avatar name={title} />
+                        <SourceIcon source={lineItem.source} />
                         <div className="min-w-0 flex-1">
                             <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
                             <p className="mt-0.5 text-sm text-muted-foreground">
@@ -239,7 +254,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                 <fieldset className="space-y-2">
                     <legend className="mb-2 text-sm text-muted-foreground">Category</legend>
                     {/* One swipeable row on phones keeps the form short; wider screens wrap */}
-                    <div className={cn("flex gap-2", mobile ? "-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" : "flex-wrap")}>
+                    <div className="flex flex-wrap gap-2">
                         {quickCategories.map(option => (
                             <button
                                 key={option.id}
@@ -275,6 +290,9 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                     linkedIds={linkedIds}
                     onLink={id => setLinkedIds(ids => [...ids, id])}
                     onUnlink={id => setLinkedIds(ids => ids.filter(linkedId => linkedId !== id))}
+                    fileTotal={canFile ? netAmount : undefined}
+                    onSplitAndFile={id => void file([id])}
+                    onSplitOpenChange={setSplitOpen}
                 />
 
                 {showGroupSuggestion && (
@@ -424,7 +442,7 @@ export default function InboxPage() {
                     <Input
                         type="search"
                         aria-label="Search the inbox"
-                        placeholder="Search name or amount"
+                        placeholder="Search"
                         value={search}
                         onChange={event => setSearch(event.target.value)}
                         className="h-10 pl-9 text-base"
@@ -515,11 +533,17 @@ export default function InboxPage() {
                         <Button type="button" variant="ghost" size="sm" onClick={() => setSheetOpen(false)}>
                             <ChevronLeft className="h-5 w-5" /> Inbox
                         </Button>
-                        <span className="flex-1 text-center text-sm text-muted-foreground tabular-nums">{position}</span>
-                        <Button type="button" variant="ghost" size="sm" onClick={() => goToNext([])}>Skip</Button>
+                        <span className="flex-1 pr-16 text-center text-sm text-muted-foreground tabular-nums">{position}</span>
                     </div>
                     <div className="min-h-0 flex-1">
-                        <FileForm key={current.id} lineItem={current} lineItems={allLineItems} onDone={goToNext} mobile />
+                        <FileForm
+                            key={current.id}
+                            lineItem={current}
+                            lineItems={allLineItems}
+                            onDone={goToNext}
+                            mobile
+                            footerExtras={<Button type="button" variant="ghost" className="h-12 shrink-0 px-5 text-base" onClick={() => goToNext([])}>Skip</Button>}
+                        />
                     </div>
                 </div>
             )}

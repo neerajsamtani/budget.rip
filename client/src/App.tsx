@@ -46,7 +46,7 @@ function Sidebar() {
           <NavLink key={to} to={to} end={end} className={sidebarLinkClass}>
             <Icon className="h-4 w-4" />
             <span className="flex-1">{label}</span>
-            {!!count && <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-white tabular-nums">{count}</span>}
+            {!!count && <span className="rounded-full bg-primary-dark px-2 py-0.5 text-xs font-semibold text-white tabular-nums">{count}</span>}
           </NavLink>
         ))}
       </nav>
@@ -78,7 +78,7 @@ function MobileBars() {
           <NavLink key={to} to={to} end={end} className={tabClass}>
             <Icon className="h-5 w-5" />
             {label}
-            {!!count && <span className="absolute left-1/2 top-1 ml-2 rounded-full bg-primary px-1.5 text-[10px] font-semibold leading-4 text-white">{count}</span>}
+            {!!count && <span className="absolute left-1/2 top-1 ml-2 rounded-full bg-primary-dark px-1.5 text-[11px] font-semibold leading-4 text-white">{count}</span>}
           </NavLink>
         ))}
       </nav>

@@ -62,13 +62,13 @@ export function toRowPerDate(data: MonthlyBreakdownData): Record<string, unknown
   });
 }
 
-/** Builds a ChartConfig mapping category names to colors from chartColorSequence */
-export function buildChartConfig(categories: string[]): ChartConfig {
+/** Builds a ChartConfig mapping each series to a color: colorOf's (a category's own color) or the next in chartColorSequence */
+export function buildChartConfig(categories: string[], colorOf?: (name: string) => string): ChartConfig {
   const config: ChartConfig = {};
   categories.forEach((cat, i) => {
     config[cat] = {
       label: cat,
-      color: chartColorSequence[i % chartColorSequence.length],
+      color: colorOf ? colorOf(cat) : chartColorSequence[i % chartColorSequence.length],
     };
   });
   return config;

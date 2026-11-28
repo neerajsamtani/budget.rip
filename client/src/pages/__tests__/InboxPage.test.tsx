@@ -77,6 +77,17 @@ describe('InboxPage', () => {
             await userEvent.click(await screen.findByRole('button', { name: 'Rent' }));
             expect(file).toBeEnabled();
         });
+        it('while a split is being set up, File steps aside so the full amount isn\'t filed by mistake', async () => {
+            render(<InboxPage />);
+
+            await userEvent.click(await screen.findByRole('button', { name: 'Split on Splitwise' }));
+
+            expect(screen.queryByRole('button', { name: /^File · / })).not.toBeInTheDocument();
+            expect(screen.getByText('Finish the split above to file')).toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+            expect(screen.getByRole('button', { name: 'File · $64.50' })).toBeInTheDocument();
+        });
+
         it('tags, a different date and "same purchase twice" are filed with the expense', async () => {
             render(<InboxPage />);
 

@@ -150,11 +150,11 @@
 ### Buttons
 
 **Primary Button:**
-- **Background**: Nordic Blue `#5B82C4`
+- **Background**: Deep Nordic Blue `#3D5A96` (white text on Nordic Blue `#5B82C4` is only 3.9:1, below WCAG AA; keep `#5B82C4` for outlines, links and accents)
 - **Text**: White `#FFFFFF`
 - **Padding**: 12px vertical, 24px horizontal
 - **Border Radius**: 8px
-- **Hover**: Deep Nordic Blue `#3D5A96`
+- **Hover**: `#2F4877`, a step darker than Deep Nordic Blue
 - **Animation**: 150ms ease-out background transition
 
 **Secondary Button:**

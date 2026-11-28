@@ -22,7 +22,13 @@ interface SplitAndLinkProps {
     linkedIds: string[];
     onLink: (id: string) => void;
     onUnlink: (id: string) => void;
+    // What File would record once a Splitwise split is added, when the form is ready to file; enables "Add & file"
+    fileTotal?: number;
+    onSplitAndFile?: (lineItemId: string) => void;
+    onSplitOpenChange?: (open: boolean) => void;
 }
+
+const DAY_SECONDS = 24 * 60 * 60;
 
 function TransactionRow({ lineItem, label, action }: { lineItem: LineItemInterface; label?: string; action: React.ReactNode }) {
     const { title } = transactionText(lineItem);
@@ -43,16 +49,29 @@ function TransactionRow({ lineItem, label, action }: { lineItem: LineItemInterfa
 function LinkPicker({ lineItem, lineItems, linkedIds, onLink, onClose }: Omit<SplitAndLinkProps, "name" | "onUnlink"> & { onClose: () => void }) {
     const [query, setQuery] = useState("");
     const searchId = useId();
-    // Nearest in time first, since the rest of a split usually lands within days of the charge
-    const candidates = useMemo(() => {
+    // Likely matches first: a share of the amount, or money moving the other way from a person within a week.
+    // Then everything else, nearest in time first, since the rest of a split usually lands within days.
+    const { likely, others } = useMemo(() => {
         const words = query.trim().toLowerCase();
-        return lineItems
+        const related = new Set(findRelated(lineItem, lineItems).map(match => match.lineItem.id));
+        const isLikely = (other: LineItemInterface) => related.has(other.id) || (
+            other.source !== "stripe_api" && Math.sign(other.amount) !== Math.sign(lineItem.amount) && Math.abs(other.date - lineItem.date) <= 7 * DAY_SECONDS
+        );
+        const matches = lineItems
             .filter(other => other.id !== lineItem.id && !linkedIds.includes(other.id))
             .filter(other => !words || [other.description, other.responsible_party, other.payment_method, Math.abs(other.amount).toFixed(2)]
                 .some(field => field?.toLowerCase().includes(words)))
-            .sort((a, b) => Math.abs(a.date - lineItem.date) - Math.abs(b.date - lineItem.date))
-            .slice(0, 30);
+            .sort((a, b) => Math.abs(a.date - lineItem.date) - Math.abs(b.date - lineItem.date));
+        return { likely: matches.filter(isLikely), others: matches.filter(other => !isLikely(other)).slice(0, 30) };
     }, [query, lineItems, lineItem, linkedIds]);
+    const row = (other: LineItemInterface) => (
+        <TransactionRow
+            key={other.id}
+            lineItem={other}
+            action={<Button type="button" variant="outline" size="sm" onClick={() => onLink(other.id)}>Link</Button>}
+        />
+    );
+    const heading = (text: string) => <li className="bg-gray-50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{text}</li>;
 
     return (
         <div className="rounded-lg border">
@@ -70,14 +89,9 @@ function LinkPicker({ lineItem, lineItems, linkedIds, onLink, onClose }: Omit<Sp
                 <Button type="button" variant="ghost" size="sm" onClick={onClose}>Done</Button>
             </div>
             <ul className="max-h-72 divide-y overflow-y-auto">
-                {candidates.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground">No other transactions match</li>}
-                {candidates.map(other => (
-                    <TransactionRow
-                        key={other.id}
-                        lineItem={other}
-                        action={<Button type="button" variant="outline" size="sm" onClick={() => onLink(other.id)}>Link</Button>}
-                    />
-                ))}
+                {likely.length + others.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground">No other transactions match</li>}
+                {likely.length > 0 && <>{heading("Likely")}{likely.map(row)}</>}
+                {others.length > 0 && <>{likely.length > 0 && heading("Everything else")}{others.map(row)}</>}
             </ul>
         </div>
     );
@@ -86,12 +100,15 @@ function LinkPicker({ lineItem, lineItems, linkedIds, onLink, onClose }: Omit<Sp
 interface SplitwisePanelProps {
     // The charges being split: this transaction plus any charges linked to it
     charges: LineItemInterface[];
+    // Money already paid back, so we can warn before splitting with someone who has settled up
+    paybacks: LineItemInterface[];
     name: string;
-    onCreated: (lineItemId: string | null | undefined) => void;
+    fileTotal?: number;
+    onCreated: (lineItemId: string | null | undefined, andFile: boolean) => void;
     onClose: () => void;
 }
 
-function SplitwisePanel({ charges, name, onCreated, onClose }: SplitwisePanelProps) {
+function SplitwisePanel({ charges, paybacks, name, fileTotal, onCreated, onClose }: SplitwisePanelProps) {
     const chargedTotal = charges.reduce((sum, charge) => sum + charge.amount, 0);
     const [description, setDescription] = useState(name);
     const [amount, setAmount] = useState(chargedTotal.toFixed(2));
@@ -130,7 +147,13 @@ function SplitwisePanel({ charges, name, onCreated, onClose }: SplitwisePanelPro
         </div>
     );
 
-    const create = async () => {
+    const owedCents = (amountCents ?? 0) - yourShareCents;
+    const alreadyPaid = friends.filter(friend => friendIds.includes(friend.id)).flatMap(friend => {
+        const payback = paybacks.find(other => other.amount < 0 && other.responsible_party?.toLowerCase().includes(friend.first_name.toLowerCase()));
+        return payback ? [{ friend: friend.first_name, payback }] : [];
+    });
+
+    const create = async (andFile: boolean) => {
         try {
             const expense = await createExpense.mutateAsync({
                 description: description.trim(),
@@ -143,7 +166,7 @@ function SplitwisePanel({ charges, name, onCreated, onClose }: SplitwisePanelPro
                 date: date || undefined,
                 currency_code: "USD",
             });
-            onCreated(expense.line_item_id);
+            onCreated(expense.line_item_id, andFile);
         } catch (error) {
             showErrorToast(error);
         }
@@ -221,10 +244,20 @@ function SplitwisePanel({ charges, name, onCreated, onClose }: SplitwisePanelPro
                         ? <>Split {ways} ways: <span className="font-medium text-foreground">{CurrencyFormatter.format(equalShareCents / 100)}</span> each, so they owe you <span className="font-medium text-foreground">{CurrencyFormatter.format((amountCents - equalShareCents) / 100)}</span>.</>
                         : splitIsValid && <>You pay <span className="font-medium text-foreground">{CurrencyFormatter.format(yourShareCents / 100)}</span>, so they owe you <span className="font-medium text-foreground">{CurrencyFormatter.format((amountCents - yourShareCents) / 100)}</span>.</>}
             </p>
-            <div className="flex justify-end gap-2">
+            {alreadyPaid.map(({ friend, payback }) => (
+                <p key={payback.id} role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    {friend} already paid you back {CurrencyFormatter.format(-payback.amount)} on {payback.payment_method}. Link that payment instead of splitting with {friend} again.
+                </p>
+            ))}
+            <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-                <Button type="button" size="sm" onClick={() => void create()} disabled={!canCreate}>
-                    {createExpense.isPending ? <Spinner size="sm" /> : "Add to Splitwise"}
+                {fileTotal !== undefined && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => void create(false)} disabled={!canCreate}>Only add to Splitwise</Button>
+                )}
+                <Button type="button" size="sm" onClick={() => void create(fileTotal !== undefined)} disabled={!canCreate}>
+                    {createExpense.isPending ? <Spinner size="sm" /> : fileTotal !== undefined
+                        ? <>Add to Splitwise & file · {CurrencyFormatter.format(fileTotal - owedCents / 100)}</>
+                        : "Add to Splitwise"}
                 </Button>
             </div>
         </div>
@@ -235,8 +268,12 @@ function SplitwisePanel({ charges, name, onCreated, onClose }: SplitwisePanelPro
  * Everything that makes an expense cost less than the charge: paybacks we spotted, transactions linked by hand, and
  * a Splitwise expense created on the spot. Linked transactions are filed together as one expense.
  */
-export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onUnlink }: SplitAndLinkProps) {
-    const [panel, setPanel] = useState<"splitwise" | "link" | null>(null);
+export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onUnlink, fileTotal, onSplitAndFile, onSplitOpenChange }: SplitAndLinkProps) {
+    const [panel, setPanelState] = useState<"splitwise" | "link" | null>(null);
+    const setPanel = (next: "splitwise" | "link" | null) => {
+        setPanelState(next);
+        onSplitOpenChange?.(next === "splitwise");
+    };
     const linked = lineItems.filter(other => linkedIds.includes(other.id));
     const suggestions = useMemo(
         () => findRelated(lineItem, lineItems).filter(related => !linkedIds.includes(related.lineItem.id)),
@@ -260,11 +297,15 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
             {panel === "splitwise" && (
                 <SplitwisePanel
                     charges={[lineItem, ...linked].filter(charge => charge.amount > 0)}
+                    paybacks={[...linked, ...suggestions.map(suggestion => suggestion.lineItem)]}
                     name={name}
+                    fileTotal={onSplitAndFile ? fileTotal : undefined}
                     onClose={() => setPanel(null)}
-                    onCreated={lineItemId => {
+                    onCreated={(lineItemId, andFile) => {
                         setPanel(null);
-                        if (lineItemId) {
+                        if (lineItemId && andFile) {
+                            onSplitAndFile?.(lineItemId);
+                        } else if (lineItemId) {
                             onLink(lineItemId);
                             showSuccessToast("Linked to this expense, so it counts only your share", "Added to Splitwise");
                         } else {
@@ -290,7 +331,7 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
                     ))}
                 </ul>
             )}
-            {suggestions.length > 0 && (
+            {suggestions.length > 0 && panel !== "link" && (
                 <ul aria-label="Suggested links" className="divide-y rounded-lg border border-dashed">
                     {suggestions.map(({ lineItem: other, reason }) => (
                         <TransactionRow

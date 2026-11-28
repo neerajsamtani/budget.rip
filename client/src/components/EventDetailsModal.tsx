@@ -51,7 +51,6 @@ export function ViewEventContent({ event, lineItemsForEvent, isLoadingLineItemsF
                 showCheckBox={false}
                 isChecked={false}
                 handleToggle={() => { }}
-                amountStatus={lineItem.amount < 0 ? 'success' : 'warning'}
               />
             ))}
           </div>
@@ -86,7 +85,7 @@ export function ViewEventContent({ event, lineItemsForEvent, isLoadingLineItemsF
             <Body className="font-medium text-foreground">Tags:</Body>
             <div className="flex flex-wrap gap-2">
               {event.tags.map((tag, index) => (
-                <Badge key={index} className="bg-primary text-white px-3 py-1">
+                <Badge key={index} className="bg-primary-dark text-white px-3 py-1">
                   {tag}
                 </Badge>
               ))}

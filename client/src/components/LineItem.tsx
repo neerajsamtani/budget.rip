@@ -2,11 +2,11 @@ import { EyeIcon, UserPenIcon } from "lucide-react";
 import React from "react";
 import { Link } from "react-router-dom";
 import { LineItemInterface } from "../contexts/LineItemsContext";
-import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
+import { DateFormatter } from "../utils/formatters";
+import { Money } from "./Money";
 import { transactionText } from "../utils/stringHelpers";
 import { buttonVariants } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
-import { StatusBadge } from "./ui/status-badge";
 import { TableCell, TableRow } from "./ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
 
@@ -21,7 +21,6 @@ interface LineItemProps {
 interface LineItemDisplayProps extends LineItemProps {
     isChecked: boolean;
     handleToggle: () => void;
-    amountStatus?: 'success' | 'warning';
 }
 
 function ManualIcon() {
@@ -81,7 +80,7 @@ function LineItemActions({ detailPath, description }: { detailPath?: string; des
     );
 }
 
-function LineItemCard({ lineItem, showCheckBox, isChecked, handleToggle, amountStatus, detailPath }: LineItemDisplayProps) {
+function LineItemCard({ lineItem, showCheckBox, isChecked, handleToggle, detailPath }: LineItemDisplayProps) {
     const readableDate = DateFormatter.format(lineItem.date * 1000);
 
     return (
@@ -100,7 +99,7 @@ function LineItemCard({ lineItem, showCheckBox, isChecked, handleToggle, amountS
                     <div className="flex justify-between items-start gap-2 mb-1">
                         <span className="text-sm text-muted-foreground">{readableDate}</span>
                         <div className="flex items-center gap-1">
-                            <StatusBadge status={amountStatus ?? (lineItem.amount < 0 ? "success" : "warning")}>{CurrencyFormatter.format(Math.abs(lineItem.amount))}</StatusBadge>
+                            <Money amount={lineItem.amount} className="font-medium text-foreground" />
                             <LineItemActions detailPath={detailPath} description={lineItem.description} />
                         </div>
                     </div>
@@ -111,7 +110,7 @@ function LineItemCard({ lineItem, showCheckBox, isChecked, handleToggle, amountS
     );
 }
 
-function LineItemRow({ lineItem, showCheckBox, isChecked, handleToggle, amountStatus, detailPath }: LineItemDisplayProps) {
+function LineItemRow({ lineItem, showCheckBox, isChecked, handleToggle, detailPath }: LineItemDisplayProps) {
     const readableDate = DateFormatter.format(lineItem.date * 1000);
 
     return (
@@ -132,7 +131,7 @@ function LineItemRow({ lineItem, showCheckBox, isChecked, handleToggle, amountSt
                 <TransactionSummary lineItem={lineItem} />
             </TableCell>
             <TableCell className="text-right">
-                <StatusBadge status={amountStatus ?? (lineItem.amount < 0 ? "success" : "warning")}>{CurrencyFormatter.format(Math.abs(lineItem.amount))}</StatusBadge>
+                <Money amount={lineItem.amount} className="font-medium text-foreground" />
             </TableCell>
             {detailPath && (
                 <TableCell className="w-12 text-right">

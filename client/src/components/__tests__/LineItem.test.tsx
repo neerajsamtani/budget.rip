@@ -203,7 +203,6 @@ describe('LineItem', () => {
                     lineItem={mockLineItem}
                     isChecked={false}
                     handleToggle={() => { }}
-                    amountStatus="warning"
                     detailPath="/line_items/1"
                 />
             );
@@ -289,13 +288,12 @@ describe('LineItem', () => {
             expect(screen.queryByText('Balanced')).not.toBeInTheDocument();
         });
 
-        it('displays negative amounts as unsigned currency', () => {
+        it('money coming in is shown with a plus sign, so it can\'t be mistaken for spending', () => {
             render(
                 <table><tbody><LineItem lineItem={{ ...mockLineItem, amount: -50 }} /></tbody></table>
             );
 
-            expect(screen.getByText('$50.00')).toBeInTheDocument();
-            expect(screen.queryByText('In')).not.toBeInTheDocument();
+            expect(screen.getByText('+$50.00')).toBeInTheDocument();
         });
 
         it('large amounts are displayed correctly', () => {

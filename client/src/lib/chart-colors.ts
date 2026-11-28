@@ -7,19 +7,21 @@ const nordicChartColors = {
   error: '#DC2626',      // Error Red
 };
 
+// Categories take these in alphabetical order, so warm and cool hues alternate and there is only one amber;
+// neighbouring categories (Rent, Shopping, Groceries, Travel) stack next to each other in the charts
 export const chartColorSequence = [
   nordicChartColors.primary,
   nordicChartColors.success,
   nordicChartColors.progress,
   nordicChartColors.warning,
-  nordicChartColors.neutral,
-  nordicChartColors.error,
   '#0891B2',  // Cyan
+  nordicChartColors.error,
+  nordicChartColors.neutral,
   '#65A30D',  // Lime
-  '#CA8A04',  // Yellow
-  '#EA580C',  // Orange
   '#DB2777',  // Pink
   '#4338CA',  // Indigo
   '#0D9488',  // Teal
-  '#B45309',  // Amber
+  '#EA580C',  // Orange
+  '#0284C7',  // Sky
+  '#A16207',  // Ochre
 ];

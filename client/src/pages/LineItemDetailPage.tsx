@@ -16,7 +16,6 @@ import { PageContainer } from "@/components/ui/layout";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Body, H1 } from "@/components/ui/typography";
@@ -24,7 +23,8 @@ import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useDeleteManualTransaction, useEvent, useLineItem, usePaymentMethods, useUpdateLineItem } from "../hooks/useApi";
-import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
+import { Money } from "../components/Money";
+import { DateFormatter } from "../utils/formatters";
 import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
 
 function dateInputValue(timestamp?: number) {
@@ -162,7 +162,6 @@ export default function LineItemDetailPage() {
         );
     }
 
-    const amountStatus = lineItem.amount < 0 ? "success" : "warning";
     const isManual = !!lineItem.is_manual;
     const sourceLabel = lineItem.source_label || (isManual ? "Manual" : "Unknown");
     const isAssigned = !!lineItem.event_id;
@@ -242,7 +241,7 @@ export default function LineItemDetailPage() {
                     <div className="min-w-0 space-y-3">
                         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
                             <H1 className="min-w-0 w-full break-words text-[30px] tracking-normal sm:w-auto">{lineItem.description}</H1>
-                            <StatusBadge status={amountStatus}>{CurrencyFormatter.format(Math.abs(lineItem.amount))}</StatusBadge>
+                            <Money amount={lineItem.amount} className="text-2xl font-semibold text-foreground" />
                             {isAssigned && (
                                 <Badge className="max-w-full truncate bg-muted text-foreground border hover:bg-muted">Assigned to event</Badge>
                             )}
@@ -375,7 +374,7 @@ export default function LineItemDetailPage() {
                                     <DetailRow label="Date">{DateFormatter.format(lineItem.date * 1000)}</DetailRow>
                                     <DetailRow label="Payment method">{lineItem.payment_method}</DetailRow>
                                     <DetailRow label="Party">{lineItem.responsible_party || "-"}</DetailRow>
-                                    <DetailRow label="Amount">{CurrencyFormatter.format(Math.abs(lineItem.amount))}</DetailRow>
+                                    <DetailRow label="Amount"><Money amount={lineItem.amount} /></DetailRow>
                                     <DetailRow label="Description">{lineItem.description}</DetailRow>
                                     <DetailRow label="Notes">{lineItem.notes || "-"}</DetailRow>
                                 </dl>

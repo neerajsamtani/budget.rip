@@ -29,7 +29,7 @@ export function TagsField({ id, tags, tagOptions, isLoading, onRemoveTag, onAddT
             {tags.map(tag => (
               <Badge
                 key={tag.id}
-                className="bg-primary text-white hover:bg-primary-dark flex items-center gap-1 px-3 py-1">
+                className="bg-primary-dark text-white hover:bg-[#2F4877] flex items-center gap-1 px-3 py-1">
                 {tag.text}
                 <span
                   onClick={() => onRemoveTag(tag.id)}

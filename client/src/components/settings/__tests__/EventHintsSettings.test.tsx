@@ -104,7 +104,7 @@ describe('EventHintsSettings', () => {
             render(<EventHintsSettings />);
 
             await waitFor(() => {
-                expect(screen.getByText(/no event hints configured yet/i)).toBeInTheDocument();
+                expect(screen.getByText(/no rules yet/i)).toBeInTheDocument();
             });
         });
 
@@ -340,7 +340,7 @@ describe('EventHintsSettings', () => {
             render(<EventHintsSettings />);
 
             await waitFor(() => {
-                expect(screen.getByText(/failed to load event hints/i)).toBeInTheDocument();
+                expect(screen.getByText(/failed to load rules/i)).toBeInTheDocument();
             });
         });
     });

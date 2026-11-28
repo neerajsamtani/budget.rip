@@ -82,17 +82,15 @@ export default function TransactionsLedger() {
                                     <li key={lineItem.id}>
                                         <Link
                                             to={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/accounts?view=transactions")}`}
-                                            className="flex items-center gap-3 px-5 py-3 no-underline hover:bg-gray-50"
+                                            className="flex items-center gap-3 px-5 py-2.5 no-underline hover:bg-gray-50"
                                         >
                                             <span className="min-w-0 flex-1">
                                                 <span className="block truncate font-medium text-foreground">{title}</span>
                                                 <span className="block truncate text-sm text-muted-foreground">
+                                                    {!lineItem.event_id && <span className="font-medium text-amber-800">Unfiled · </span>}
                                                     {lineItem.payment_method}{detail ? ` · ${detail}` : ""}
                                                 </span>
                                             </span>
-                                            {!lineItem.event_id && (
-                                                <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">In Inbox</span>
-                                            )}
                                             <Money amount={lineItem.amount} className="w-24 shrink-0 text-right text-foreground" />
                                         </Link>
                                     </li>

@@ -33,19 +33,39 @@ describe('SpendingPage', () => {
         mockAxiosInstance.get.mockImplementation(async (url: string) => {
             if (url === 'api/events') return { data: { data: events } };
             if (url === 'api/categories') return { data: { data: ['Dining', 'Income', 'Rent'].map(name => ({ id: name, name })) } };
-            if (url === 'api/monthly_breakdown') return { data: { Dining: [{ date: '2-2024', amount: 100 }], Rent: [{ date: '2-2024', amount: 2000 }] } };
+            if (url === 'api/monthly_breakdown') return { data: {
+                Dining: [{ date: '1-2024', amount: 80 }, { date: '2-2024', amount: 120 }],
+                Rent: [{ date: '1-2024', amount: 2000 }, { date: '2-2024', amount: 2000 }],
+            } };
             return { data: { data: [] } };
         });
     });
 
-    it('the month total counts spending categories, with money in and cash flow alongside', async () => {
+    it('the month total counts spending categories, with money in and what was saved alongside', async () => {
         renderAt('/?month=2024-03');
 
         const summary = await screen.findByRole('region', { name: 'Summary' });
         await waitFor(() => expect(summary).toHaveTextContent('Spent in March$2,065.00'));
-        expect(summary).toHaveTextContent('$35.00 less than an average month ($2,100.00)');
+        expect(summary).toHaveTextContent('$35.00 less than an average month ($2,100.00, Jan–Feb)');
         expect(summary).toHaveTextContent('Money in +$4,000.00');
-        expect(summary).toHaveTextContent('Cash flow +$1,935.00');
+        expect(summary).toHaveTextContent('Saved $1,935.00');
+    });
+
+    it('spending more than came in says so in words, not with a sign that could be misread', async () => {
+        mockAxiosInstance.get.mockImplementation(async (url: string) => {
+            if (url === 'api/events') return { data: { data: events.filter(event => event.category !== 'Income') } };
+            return { data: { data: [] } };
+        });
+        renderAt('/?month=2024-03');
+
+        await waitFor(() => expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('Spent $2,065.00 more than came in'));
+    });
+
+    it('a single month of history gives an average but no verdict', async () => {
+        renderAt('/?month=2024-02');
+
+        await waitFor(() => expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('An average month is $2,080.00 (Jan)'));
+        expect(screen.getByRole('region', { name: 'Summary' })).not.toHaveTextContent('than an average month');
     });
 
     it('the stepper moves to the previous period and asks for its expenses', async () => {
@@ -68,6 +88,8 @@ describe('SpendingPage', () => {
         expect(window.location.search).toBe('?year=2024');
         expect(await screen.findByTestId('year-charts')).toHaveTextContent('2024: Dining, Rent');
         expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('Spent in 2024$2,065.00');
+        // Divided by the months with data (Jan–Feb in the breakdown), not the calendar months elapsed
+        expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('$1,032.50 a month (Jan–Feb)');
     });
 
     it('excluding rent takes it out of the totals and the charts', async () => {
@@ -75,7 +97,8 @@ describe('SpendingPage', () => {
 
         await userEvent.click(await screen.findByRole('button', { name: 'Exclude rent' }));
 
-        await waitFor(() => expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('Spent in 2024$65.00'));
+        expect(screen.getByRole('button', { name: 'Rent excluded ✕' })).toHaveAttribute('aria-pressed', 'true');
+        await waitFor(() => expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('Spent in 2024, excluding rent$65.00'));
         expect(screen.getByTestId('year-charts')).toHaveTextContent('2024: Dining');
     });
 
@@ -104,7 +127,7 @@ describe('SpendingPage', () => {
         });
         renderAt('/?month=2024-03');
 
-        expect(await screen.findByRole('link', { name: /1 to file from March/ })).toHaveAttribute('href', '/inbox');
-        await waitFor(() => expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('An average month is $2,100.00'));
+        expect(await screen.findByRole('link', { name: /1 unfiled from March · totals incomplete/ })).toHaveAttribute('href', '/inbox');
+        await waitFor(() => expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('An average month is $2,100.00 (Jan–Feb)'));
     });
 });

@@ -300,12 +300,12 @@ export default function EventHintsSettings() {
                 </div>
             ) : error ? (
                 <div className="text-center py-8 text-destructive">
-                    <p>Failed to load event hints.</p>
+                    <p>Failed to load rules.</p>
                     <p className="text-sm mt-1">Please try refreshing the page.</p>
                 </div>
             ) : hints.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
-                    <p>No event hints configured yet.</p>
+                    <p>No rules yet. Tick "Always file…" when filing in the Inbox to add one.</p>
                     <p className="text-sm mt-1">Create your first hint to auto-fill event details.</p>
                 </div>
             ) : (

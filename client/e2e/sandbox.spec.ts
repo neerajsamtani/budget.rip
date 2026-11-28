@@ -60,7 +60,7 @@ test('"always file" saves a rule for the merchant', async ({ page }) => {
   await expect(page.getByText('Weekly groceries · Groceries · rule saved')).toBeVisible()
 
   await page.goto('/settings')
-  await page.getByRole('tab', { name: 'Event Hints' }).click()
+  await page.getByRole('tab', { name: 'Rules' }).click()
   const rule = page.getByRole('row').filter({ hasText: `responsible_party == "Trader Joe's"` })
   await expect(rule).toContainText('Weekly groceries (Groceries)')
 })
@@ -101,7 +101,7 @@ test('filing a dinner with the friend\'s payback records one expense at the shar
   await expect(page.getByRole('link', { name: /^Nopa/ })).toContainText('$32.25')
 })
 
-test('splitting a charge on Splitwise links the new expense so only your share is filed', async ({ page }) => {
+test('splitting a charge on Splitwise files it at your share in one step', async ({ page }) => {
   await page.goto('/inbox')
   await page.getByRole('button', { name: /^Nopa/ }).first().click()
 
@@ -109,10 +109,10 @@ test('splitting a charge on Splitwise links the new expense so only your share i
   await page.getByRole('button', { name: 'Alex', exact: true }).click()
   await page.getByRole('button', { name: 'Jordan', exact: true }).click()
   await expect(page.getByText('Split 3 ways: $21.50 each, so they owe you $43.00.')).toBeVisible()
-  await page.getByRole('button', { name: 'Add to Splitwise' }).click()
+  // Alex also has a Venmo payback in the sandbox, which the panel points out
+  await expect(page.getByRole('status')).toContainText('Alex already paid you back')
+  await page.getByRole('button', { name: 'Add to Splitwise & file · $21.50' }).click()
 
-  await expect(page.getByRole('list', { name: 'Linked transactions' })).toContainText('Splitwise')
-  await page.getByRole('button', { name: 'File · $21.50' }).click()
   await expect(page.getByText('Nopa · Dining')).toBeVisible()
 
   await page.goto('/')
@@ -131,9 +131,9 @@ test('a custom Splitwise split files whatever share you keep', async ({ page }) 
   await page.getByRole('textbox', { name: 'Your share' }).fill('20.00')
   await page.getByRole('textbox', { name: 'Priya' }).fill((charge - 20).toFixed(2))
   await expect(page.getByText('Adds up to the amount')).toBeVisible()
-  await page.getByRole('button', { name: 'Add to Splitwise' }).click()
+  await page.getByRole('button', { name: 'Add to Splitwise & file · $20.00' }).click()
 
-  await expect(page.getByRole('button', { name: 'File · $20.00' })).toBeVisible()
+  await expect(page.getByText(/· Groceries$/)).toBeVisible()
 })
 
 test('the year view totals the year and draws its charts', async ({ page }) => {
@@ -152,8 +152,8 @@ test('the ledger lists filed and unfiled transactions, and old links land on the
   await page.getByRole('searchbox', { name: 'Search' }).fill('pizza')
   // Older pizza nights are filed by the seed; recent ones wait in the Inbox
   const pizzas = page.getByRole('link', { name: /pizza night/ })
-  await expect(pizzas.filter({ hasText: 'In Inbox' }).first()).toBeVisible()
-  await expect(pizzas.filter({ hasNotText: 'In Inbox' }).first()).toBeVisible()
+  await expect(pizzas.filter({ hasText: 'Unfiled' }).first()).toBeVisible()
+  await expect(pizzas.filter({ hasNotText: 'Unfiled' }).first()).toBeVisible()
 
   await page.goto('/review')
   await expect(page).toHaveURL(/\/inbox$/)

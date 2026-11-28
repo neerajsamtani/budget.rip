@@ -18,6 +18,8 @@ import { useLineItems } from "../contexts/LineItemsContext";
 import { useCategories, useEvents, useMonthlyBreakdown } from "../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
 
+const DayFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
 type Unit = "month" | "year";
 
 interface CategoryTotal {
@@ -44,6 +46,15 @@ function usePeriod(): [Unit, DateTime, (unit: Unit, start: DateTime) => void] {
     return [unit, start, setPeriod];
 }
 
+// "Sep–Oct" (or "Sep 2025–Feb 2026" across years) for the months an average or a rate is based on
+function monthRange(months: DateTime[]) {
+    if (months.length === 0) return { label: "", count: 0 };
+    const [first, last] = [months[0], months[months.length - 1]];
+    const format = first.year === last.year ? "LLL" : "LLL yyyy";
+    const label = first.equals(last) ? first.toFormat("LLL") : `${first.toFormat(format)}–${last.toFormat(format)}`;
+    return { label, count: months.length };
+}
+
 function PeriodStepper({ unit, start, onChange }: { unit: Unit; start: DateTime; onChange: (start: DateTime) => void }) {
     const isCurrent = start.hasSame(DateTime.utc(), unit);
     const step = "flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-gray-100 hover:text-foreground disabled:opacity-30";
@@ -67,7 +78,7 @@ function PeriodStepper({ unit, start, onChange }: { unit: Unit; start: DateTime;
     );
 }
 
-function ExpenseLink({ event, search, showCategory }: { event: EventInterface; search: string; showCategory?: boolean }) {
+function ExpenseLink({ event, search, showCategory, showYear }: { event: EventInterface; search: string; showCategory?: boolean; showYear?: boolean }) {
     const categoryColor = useCategoryColor();
     return (
         <Link to={`/events/${event.id}${search}`} className="flex items-center gap-3 py-2 text-sm no-underline hover:bg-gray-50">
@@ -76,13 +87,13 @@ function ExpenseLink({ event, search, showCategory }: { event: EventInterface; s
                 {event.name}
                 {showCategory && <span className="ml-2 text-muted-foreground">{event.category}</span>}
             </span>
-            <span className="shrink-0 text-muted-foreground">{DateFormatter.format(event.date * 1000)}</span>
+            <span className="shrink-0 text-muted-foreground">{(showYear ? DateFormatter : DayFormatter).format(event.date * 1000)}</span>
             <Money amount={event.amount} className="w-20 shrink-0 text-right text-foreground" />
         </Link>
     );
 }
 
-function CategoryRow({ category, max, color, note, search }: { category: CategoryTotal; max: number; color: string; note?: string; search: string }) {
+function CategoryRow({ category, max, color, note, search, showYear }: { category: CategoryTotal; max: number; color: string; note?: string; search: string; showYear: boolean }) {
     const [open, setOpen] = useState(false);
     const width = max > 0 ? Math.max(0, category.total) / max * 100 : 0;
 
@@ -102,7 +113,7 @@ function CategoryRow({ category, max, color, note, search }: { category: Categor
             </button>
             {open && (
                 <ul className="pb-2 pl-10 pr-12">
-                    {category.events.map(event => <li key={event.id}><ExpenseLink event={event} search={search} /></li>)}
+                    {category.events.map(event => <li key={event.id}><ExpenseLink event={event} search={search} showYear={showYear} /></li>)}
                 </ul>
             )}
         </li>
@@ -136,7 +147,7 @@ export default function SpendingPage() {
 
     const unfiled = lineItems.filter(lineItem => DateTime.fromSeconds(lineItem.date, { zone: "utc" }).hasSame(start, unit)).length;
 
-    const { categories, total, income, cashFlow, averageMonth, spendingEvents } = useMemo(() => {
+    const { categories, total, income, cashFlow, averageMonth, averageBasis, monthsInPeriod, spendingEvents } = useMemo(() => {
         const words = tag.trim().toLowerCase();
         const tagged = events.filter(event => !words || (event.tags ?? []).some(eventTag => eventTag.toLowerCase().includes(words)));
         const counted = tagged.filter(event => spendingCategories.includes(event.category));
@@ -147,9 +158,12 @@ export default function SpendingPage() {
             entry.events.push(event);
             byName.set(event.category, entry);
         });
-        // An average month from the breakdown's months before this period; it fills months with no spending as zero
-        const monthsBefore = [...new Set(Object.values(breakdown).flat().map(entry => entry.date))]
-            .filter(date => DateTime.fromFormat(date, "M-yyyy", { zone: "utc" }) < start);
+        // Months with data, from the breakdown, which fills months with no spending in a category as zero
+        const monthsWithData = [...new Set(Object.values(breakdown).flat().map(entry => entry.date))]
+            .map(date => DateTime.fromFormat(date, "M-yyyy", { zone: "utc" }))
+            .sort((a, b) => a.toMillis() - b.toMillis());
+        const monthsBefore = monthsWithData.filter(month => month < start).map(month => month.toFormat("M-yyyy"));
+        const monthsInPeriod = monthsWithData.filter(month => month >= start && month <= end);
         const spentBefore = spendingCategories.reduce((sum, name) => sum + (breakdown[name] ?? [])
             .filter(entry => monthsBefore.includes(entry.date)).reduce((categorySum, entry) => categorySum + entry.amount, 0), 0);
         return {
@@ -159,33 +173,52 @@ export default function SpendingPage() {
             // Everything in and out, so negative means more came in than went out
             cashFlow: tagged.reduce((sum, event) => sum + event.amount, 0),
             averageMonth: monthsBefore.length ? spentBefore / monthsBefore.length : undefined,
+            averageBasis: monthRange(monthsBefore.map(month => DateTime.fromFormat(month, "M-yyyy", { zone: "utc" }))),
+            monthsInPeriod,
             spendingEvents: [...counted].sort((a, b) => b.date - a.date),
         };
-    }, [events, breakdown, start, tag, spendingCategories]);
+    }, [events, breakdown, start, end, tag, spendingCategories]);
 
     const max = Math.max(...categories.map(category => category.total), 0);
-    // Months in the period so far, to compare a year (or part of one) with an average month
-    const monthsElapsed = unit === "month" ? 1 : Math.ceil(DateTime.min(end, DateTime.utc()).diff(start, "months").months) || 1;
-    // A period still in progress, or with transactions left to file, would always look cheaper than average
+    // A year's monthly figure divides by the months it has data for, so history starting mid-year isn't diluted
+    const monthsCounted = unit === "month" ? 1 : monthsInPeriod.length || 1;
+    // A period still in progress, or with transactions left to file, would always look cheaper than average,
+    // and an average of a single month is too thin to call a month more or less than usual
     const isComplete = !isCurrent && unfiled === 0;
-    const diff = averageMonth === undefined || !isComplete || unit === "year" ? undefined : total - averageMonth;
+    const diff = averageMonth === undefined || !isComplete || unit === "year" || averageBasis.count < 2 ? undefined : total - averageMonth;
     const linkSearch = `?${searchParams.toString() || `month=${start.toFormat("yyyy-MM")}`}`;
 
     return (
         <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 md:px-8 md:py-10">
-            <div className="flex flex-wrap items-center gap-3">
-                <h1 className="mr-auto text-xl font-semibold text-foreground">Spending</h1>
-                <Segmented label="Period" value={unit} options={[["month", "Month"], ["year", "Year"]]} onChange={nextUnit => setPeriod(nextUnit, start.startOf(nextUnit))} />
-                <PeriodStepper unit={unit} start={start} onChange={nextStart => setPeriod(unit, nextStart)} />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" variant="outline" size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-                    <SlidersHorizontal className="h-4 w-4" /> {filterCount ? `Filters (${filterCount})` : "Filters"}
-                </Button>
-                <Button type="button" variant="ghost" size="sm" aria-pressed={!rentIncluded} onClick={() => setChosenCategories(rentIncluded ? spendingCategories.filter(name => name !== "Rent") : [...spendingCategories, "Rent"])}>
-                    {rentIncluded ? "Exclude rent" : "Include rent"}
-                </Button>
+            <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                    <h1 className="mr-auto text-xl font-semibold text-foreground">Spending</h1>
+                    <Segmented label="Period" value={unit} options={[["month", "Month"], ["year", "Year"]]} onChange={nextUnit => setPeriod(nextUnit, start.startOf(nextUnit))} />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <PeriodStepper unit={unit} start={start} onChange={nextStart => setPeriod(unit, nextStart)} />
+                    <div className="ml-auto flex items-center gap-2">
+                        <button
+                            type="button"
+                            aria-pressed={!rentIncluded}
+                            onClick={() => setChosenCategories(rentIncluded ? spendingCategories.filter(name => name !== "Rent") : [...spendingCategories, "Rent"])}
+                            className={cn("rounded-full border px-3 py-1.5 text-sm", rentIncluded ? "bg-white text-foreground" : "border-foreground bg-foreground text-white")}
+                        >
+                            {rentIncluded ? "Exclude rent" : "Rent excluded ✕"}
+                        </button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={filterCount ? `Filters (${filterCount})` : "Filters"}
+                            aria-expanded={filtersOpen}
+                            onClick={() => setFiltersOpen(!filtersOpen)}
+                        >
+                            {/* Icon only on phones, so the period and both controls fit on one row */}
+                            <SlidersHorizontal className="h-4 w-4" /><span className="hidden sm:inline">{filterCount ? `Filters (${filterCount})` : "Filters"}</span>
+                        </Button>
+                    </div>
+                </div>
             </div>
             {filtersOpen && (
                 <div className="space-y-3 rounded-lg border p-4">
@@ -209,32 +242,37 @@ export default function SpendingPage() {
                 <Link to="/inbox" className="flex items-center gap-3 rounded-lg bg-[#F4F6FA] px-4 py-3 text-sm text-foreground no-underline hover:bg-[#EDF0F6]">
                     <Inbox className="h-4 w-4 shrink-0 text-primary" />
                     <span className="flex-1">
-                        <strong className="font-semibold">{unfiled} to file</strong> from {periodName}<span className="hidden sm:inline">, so these totals are incomplete</span>
+                        <strong className="font-semibold">{unfiled} unfiled</strong> from {periodName} · totals incomplete
                     </span>
                     <span className="shrink-0 font-medium text-primary">File them →</span>
                 </Link>
             )}
 
             <section aria-label="Summary">
-                <p className="text-sm text-muted-foreground">Spent in {periodName}{isCurrent ? " so far" : ""}</p>
+                <p className="text-sm text-muted-foreground">Spent in {periodName}{isCurrent ? " so far" : ""}{rentIncluded ? "" : ", excluding rent"}</p>
                 <div className="mt-1 text-5xl font-semibold tracking-tight text-foreground">
                     {isPending ? <Spinner size="md" /> : <Money amount={total} />}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
-                    {unit === "year" && <span>{CurrencyFormatter.format(total / monthsElapsed)} a month</span>}
-                    {averageMonth !== undefined && diff === undefined && (
-                        <span>An average month is {CurrencyFormatter.format(averageMonth)}</span>
+                    {unit === "year" && monthsInPeriod.length > 0 && (
+                        <span>{CurrencyFormatter.format(total / monthsCounted)} a month ({monthRange(monthsInPeriod).label})</span>
+                    )}
+                    {averageMonth !== undefined && diff === undefined && unit === "month" && (
+                        <span>An average month is {CurrencyFormatter.format(averageMonth)} ({averageBasis.label})</span>
                     )}
                     {diff !== undefined && (
                         <span>
                             <span className={diff > 0 ? "font-medium text-amber-700" : "font-medium text-emerald-700"}>
                                 {CurrencyFormatter.format(Math.abs(diff))} {diff > 0 ? "more" : "less"}
                             </span>{" "}
-                            than an average month ({CurrencyFormatter.format(averageMonth ?? 0)})
+                            than an average month ({CurrencyFormatter.format(averageMonth ?? 0)}, {averageBasis.label})
                         </span>
                     )}
                     {income < 0 && <span>Money in <Money amount={income} className="font-medium" /></span>}
-                    {events.length > 0 && <span>Cash flow <Money amount={cashFlow} className="font-medium" /></span>}
+                    {/* Spelled out rather than signed: "+$X" vs "$X" was too easy to misread as both being good */}
+                    {events.length > 0 && (cashFlow <= 0
+                        ? <span>Saved <span className="font-medium text-emerald-700">{CurrencyFormatter.format(-cashFlow)}</span></span>
+                        : <span>Spent <span className="font-medium text-amber-700">{CurrencyFormatter.format(cashFlow)}</span> more than came in</span>)}
                 </div>
             </section>
 
@@ -255,14 +293,15 @@ export default function SpendingPage() {
                                 category={category}
                                 max={max}
                                 color={categoryColor(category.name)}
-                                note={unit === "year" ? `${CurrencyFormatter.format(category.total / monthsElapsed)} a month` : undefined}
+                                note={unit === "year" ? `${CurrencyFormatter.format(category.total / monthsCounted)} a month` : undefined}
                                 search={linkSearch}
+                                showYear={unit === "year"}
                             />
                         ))}
                     </ul>
                 ) : (
                     <ul className="px-5 py-2">
-                        {spendingEvents.map(event => <li key={event.id}><ExpenseLink event={event} search={linkSearch} showCategory /></li>)}
+                        {spendingEvents.map(event => <li key={event.id}><ExpenseLink event={event} search={linkSearch} showCategory showYear={unit === "year"} /></li>)}
                     </ul>
                 )}
             </section>

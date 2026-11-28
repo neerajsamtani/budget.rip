@@ -160,4 +160,38 @@ describe('SplitAndLink', () => {
         })));
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Add to Splitwise' })).not.toBeInTheDocument());
     });
+
+    it('with the form ready to file, one button adds the split and files at your share', async () => {
+        mockAxiosInstance.post.mockResolvedValue({ data: { data: { id: 10, description: 'Dinner', line_item_id: 'li_splitwise' } } });
+        const onSplitAndFile = jest.fn();
+        render(<SplitAndLink lineItem={dinner} lineItems={[dinner]} name="Dinner" linkedIds={[]} onLink={jest.fn()} onUnlink={jest.fn()} fileTotal={90} onSplitAndFile={onSplitAndFile} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Split on Splitwise' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Alex' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Add to Splitwise & file · $45.00' }));
+
+        await waitFor(() => expect(onSplitAndFile).toHaveBeenCalledWith('li_splitwise'));
+    });
+
+    it('choosing a friend who already paid you back warns before they are charged twice', async () => {
+        render(<Harness />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Split on Splitwise' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Alex' }));
+
+        expect(screen.getByRole('status')).toHaveTextContent('Alex already paid you back $45.00 on Venmo. Link that payment instead of splitting with Alex again.');
+    });
+
+    it('the link picker lists likely matches before everything else', async () => {
+        render(<Harness />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Link a transaction' }));
+
+        const items = screen.getAllByRole('listitem').map(item => item.textContent);
+        expect(items[0]).toBe('Likely');
+        expect(items[1]).toContain('dinner split');
+        expect(items[2]).toBe('Everything else');
+        expect(items[3]).toContain("Trader Joe's");
+        expect(screen.queryByRole('list', { name: 'Suggested links' })).not.toBeInTheDocument();
+    });
 });
