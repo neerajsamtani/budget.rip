@@ -18,7 +18,7 @@ export default function FinancialConnectionsForm({ fcsess_secret, setStripeAccou
 
   const storeAccounts = (accounts: FinancialConnectionsSession.Account[]) => {
     axiosInstance.post(`api/create_accounts`, accounts)
-      .then(response => showSuccessToast(response.data, "Accounts Created"))
+      .then(() => showSuccessToast(`Saved ${accounts.length} bank account(s)`, "Accounts Created"))
       .catch(showErrorToast);
   }
 

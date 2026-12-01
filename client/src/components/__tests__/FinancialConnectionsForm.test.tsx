@@ -288,10 +288,9 @@ describe('FinancialConnectionsForm', () => {
             process.env.VITE_API_ENDPOINT = originalEnv;
         });
 
-        it('success toast is shown on API response', async () => {
+        it('success toast describes the saved accounts as text', async () => {
             const { toast } = require('sonner');
-            const mockResponse = { data: { success: true, message: 'Accounts created' } };
-            mockAxiosInstance.post.mockResolvedValue(mockResponse);
+            mockAxiosInstance.post.mockResolvedValue({ data: { data: mockAccounts } });
 
             render(
                 <FinancialConnectionsForm
@@ -305,7 +304,7 @@ describe('FinancialConnectionsForm', () => {
 
             await waitFor(() => {
                 expect(toast.success).toHaveBeenCalledWith("Accounts Created", {
-                    description: mockResponse.data,
+                    description: `Saved ${mockAccounts.length} bank account(s)`,
                     duration: 3500,
                 });
             });
