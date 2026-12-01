@@ -79,6 +79,15 @@ class FakeStripeHTTPClient(stripe.HTTPClient):
 
     def _respond(self, path, query):
         accounts = {account["id"]: account for account in data.BANK_ACCOUNTS}
+        # Connecting a bank starts a session the browser hands to Stripe.js, which the e2e tests fake in the page
+        if path.startswith("/v1/customers/"):
+            return {"id": path.removeprefix("/v1/customers/"), "object": "customer"}
+        if path == "/v1/financial_connections/sessions":
+            return {
+                "id": "fcsess_sandbox",
+                "object": "financial_connections.session",
+                "client_secret": "fcsess_sandbox_secret",
+            }
         if path == "/v1/financial_connections/transactions":
             account_id = query["account"][0]
             transactions = [t for t in data.STRIPE_TRANSACTIONS if t["account"] == account_id]

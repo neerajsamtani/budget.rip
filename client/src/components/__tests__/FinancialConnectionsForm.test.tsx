@@ -1,559 +1,126 @@
 import { FinancialConnectionsSession } from '@stripe/stripe-js/types/api';
-import { fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { mockAxiosInstance, render, screen, waitFor } from '../../utils/test-utils';
 import FinancialConnectionsForm from '../FinancialConnectionsForm';
 
-// Mock Sonner toast with all methods
-jest.mock('sonner', () => {
-    const mockToast = jest.fn();
-    return {
-        toast: Object.assign(mockToast, {
-            success: jest.fn(),
-            error: jest.fn(),
-            info: jest.fn(),
-            warning: jest.fn(),
-        }),
-    };
-});
+jest.mock('sonner', () => ({
+    toast: { success: jest.fn(), error: jest.fn() },
+}));
 
-// Mock Stripe
 const mockCollectFinancialConnectionsAccounts = jest.fn();
-const mockStripe = {
-    collectFinancialConnectionsAccounts: mockCollectFinancialConnectionsAccounts,
-};
+const mockStripe = { collectFinancialConnectionsAccounts: mockCollectFinancialConnectionsAccounts };
 
 jest.mock('@stripe/react-stripe-js', () => ({
     useStripe: jest.fn(() => mockStripe),
 }));
 
-describe('FinancialConnectionsForm', () => {
-    const mockSetStripeAccounts = jest.fn();
-    const mockFcsessSecret = 'fcsess_test_secret_123';
+const account = (id: string, institution_name: string, display_name: string) => ({
+    id, institution_name, display_name,
+} as FinancialConnectionsSession.Account);
 
-    const mockAccounts: FinancialConnectionsSession.Account[] = [
-        {
-            id: 'acc_123',
-            livemode: false,
-            object: 'financial_connections.account',
-            display_name: 'Test Bank Account',
-            institution_name: 'Test Bank',
-            last4: '1234',
-            status: 'active',
-            supported_payment_method_types: ['us_bank_account'],
-            created: 1640995200,
-            balance: null,
-            balance_refresh: null,
-            category: 'cash',
-            ownership: 'owner',
-            ownership_refresh: null,
-            permissions: ['payment_method', 'balances'],
-            subcategory: 'checking'
-        },
-        {
-            id: 'acc_456',
-            livemode: false,
-            object: 'financial_connections.account',
-            display_name: 'Test Credit Card',
-            institution_name: 'Test Credit Union',
-            last4: '5678',
-            status: 'active',
-            supported_payment_method_types: ['us_bank_account'],
-            created: 1640995200,
-            balance: null,
-            balance_refresh: null,
-            category: 'credit',
-            ownership: 'owner',
-            ownership_refresh: null,
-            permissions: ['payment_method', 'balances'],
-            subcategory: 'credit_card'
-        }
-    ];
+describe('FinancialConnectionsForm', () => {
+    const { toast } = jest.requireMock('sonner');
+    const onFinished = jest.fn();
+    const checking = account('fca_checking', 'Test Bank', 'Checking');
+    const card = account('fca_card', 'Test Credit Union', 'Credit Card');
+
+    const stripeReturns = (accounts: FinancialConnectionsSession.Account[]) =>
+        mockCollectFinancialConnectionsAccounts.mockResolvedValue({ financialConnectionsSession: { accounts } });
+    const serverLinks = (linked_account_ids: string[], failed_account_ids: string[] = []) =>
+        mockAxiosInstance.post.mockResolvedValue({ data: { data: { linked_account_ids, failed_account_ids } } });
+
+    const connect = async () => {
+        render(<FinancialConnectionsForm fcsess_secret="fcsess_secret" onFinished={onFinished} />);
+        await userEvent.click(screen.getByRole('button', { name: 'Connect your bank' }));
+        await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
+    };
 
     beforeEach(() => {
         jest.clearAllMocks();
-        mockAxiosInstance.post.mockResolvedValue({ data: { success: true } });
-        mockCollectFinancialConnectionsAccounts.mockResolvedValue({
-            financialConnectionsSession: {
-                accounts: mockAccounts
-            }
-        });
-
-        // Reset useStripe mock to return the default mockStripe
-        const { useStripe } = require('@stripe/react-stripe-js');
+        const { useStripe } = jest.requireMock('@stripe/react-stripe-js');
         useStripe.mockReturnValue(mockStripe);
+        stripeReturns([checking, card]);
+        serverLinks(['fca_checking', 'fca_card']);
     });
 
-    // A Stripe response that lands after its test ends calls the shared mockSetStripeAccounts
-    // during a later test, so every test must let its submission finish before the next starts.
-    afterEach(async () => {
-        await waitFor(() => expect(document.querySelector('.animate-spin')).not.toBeInTheDocument());
+    it('button is disabled until Stripe loads', () => {
+        const { useStripe } = jest.requireMock('@stripe/react-stripe-js');
+        useStripe.mockReturnValue(null);
+
+        render(<FinancialConnectionsForm fcsess_secret="fcsess_secret" onFinished={onFinished} />);
+
+        expect(screen.getByRole('button', { name: 'Connect your bank' })).toBeDisabled();
     });
 
-    // Lets a test hold Stripe's response pending and release it explicitly, instead of racing a timer.
-    const deferStripeResponse = () => {
+    it('button shows a spinner while Stripe is collecting accounts', async () => {
         let respond!: () => void;
         mockCollectFinancialConnectionsAccounts.mockReturnValue(new Promise(resolve => {
-            respond = () => resolve({ financialConnectionsSession: { accounts: mockAccounts } });
+            respond = () => resolve({ financialConnectionsSession: { accounts: [checking] } });
         }));
-        return respond;
-    };
+        serverLinks(['fca_checking']);
+        render(<FinancialConnectionsForm fcsess_secret="fcsess_secret" onFinished={onFinished} />);
 
-    describe('Rendering', () => {
-        it('connect bank button is rendered', () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
+        await userEvent.click(screen.getByRole('button', { name: 'Connect your bank' }));
 
-            expect(screen.getByRole('button', { name: /connect your bank/i })).toBeInTheDocument();
+        expect(screen.getByRole('button')).toBeDisabled();
+        expect(document.querySelector('.animate-spin')).toBeInTheDocument();
+        respond();
+        await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
+    });
+
+    it('linked accounts are subscribed by ID and named in one success toast', async () => {
+        await connect();
+
+        expect(mockCollectFinancialConnectionsAccounts).toHaveBeenCalledWith({ clientSecret: 'fcsess_secret' });
+        expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/create_accounts', { account_ids: ['fca_checking', 'fca_card'] });
+        expect(toast.success).toHaveBeenCalledTimes(1);
+        expect(toast.success).toHaveBeenCalledWith('Accounts linked', {
+            description: 'Transactions will sync for Test Bank Checking, Test Credit Union Credit Card',
+            duration: 3500,
         });
+        expect(toast.error).not.toHaveBeenCalled();
+    });
 
-        it('button has correct id', () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
+    it('accounts the server could not subscribe to are named in an error toast', async () => {
+        serverLinks(['fca_checking'], ['fca_card']);
 
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            expect(button).toHaveAttribute('id', 'submit');
+        await connect();
+
+        expect(toast.success).toHaveBeenCalledWith('Accounts linked', {
+            description: 'Transactions will sync for Test Bank Checking',
+            duration: 3500,
         });
-
-        it('notification is not shown initially', () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            expect(screen.queryByTestId('notification')).not.toBeInTheDocument();
-        });
-
-        it('spinner is not shown initially', () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            expect(screen.queryByTestId('spinner')).not.toBeInTheDocument();
+        expect(toast.error).toHaveBeenCalledWith('Error', {
+            description: 'Could not subscribe to Test Credit Union Credit Card. Connect it again to retry.',
+            duration: 3500,
         });
     });
 
-    describe('Button State Management', () => {
-        it('button is enabled when stripe is available', () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
+    it('stripe error is shown and nothing is sent to the server', async () => {
+        mockCollectFinancialConnectionsAccounts.mockResolvedValue({ error: { message: 'Connection failed' } });
 
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            expect(button).not.toBeDisabled();
-        });
+        await connect();
 
-        it('button is disabled when stripe is not available', () => {
-            // Mock stripe as null
-            const { useStripe } = require('@stripe/react-stripe-js');
-            useStripe.mockReturnValue(null);
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            expect(button).toBeDisabled();
-        });
-
-        it('button is disabled during loading', async () => {
-            const respond = deferStripeResponse();
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            expect(button).toBeDisabled();
-            respond();
-            await waitFor(() => expect(button).not.toBeDisabled());
-        });
+        expect(toast.error).toHaveBeenCalledWith('Error', { description: 'Connection failed', duration: 3500 });
+        expect(mockAxiosInstance.post).not.toHaveBeenCalled();
     });
 
-    describe('Loading State', () => {
-        it('spinner is shown when loading', async () => {
-            const respond = deferStripeResponse();
+    it('closing Stripe without choosing an account tells the user nothing was linked', async () => {
+        stripeReturns([]);
 
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
+        await connect();
 
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            expect(document.querySelector('.animate-spin')).toBeInTheDocument();
-            respond();
-            await waitFor(() => expect(button).not.toBeDisabled());
-        });
-
-        it('spinner is hidden after loading completes', async () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            await waitFor(() => {
-                expect(screen.queryByTestId('spinner')).not.toBeInTheDocument();
-            });
-        });
+        expect(toast.error).toHaveBeenCalledWith('Error', { description: 'No accounts were linked', duration: 3500 });
+        expect(mockAxiosInstance.post).not.toHaveBeenCalled();
     });
 
-    describe('Successful Account Connection', () => {
-        it('stripe.collectFinancialConnectionsAccounts is called with correct secret', async () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
+    it('server error is shown and the form still finishes', async () => {
+        mockAxiosInstance.post.mockRejectedValue(new Error('Network Error'));
 
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
+        await connect();
 
-            expect(mockCollectFinancialConnectionsAccounts).toHaveBeenCalledWith({
-                clientSecret: mockFcsessSecret
-            });
-        });
-
-        it('setStripeAccounts is called with returned accounts', async () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            await waitFor(() => {
-                expect(mockSetStripeAccounts).toHaveBeenCalledWith(mockAccounts);
-            });
-        });
-
-        it('accounts are stored via API call', async () => {
-            const originalEnv = process.env.VITE_API_ENDPOINT;
-            process.env.VITE_API_ENDPOINT = 'http://localhost:3000/';
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            await waitFor(() => {
-                expect(mockAxiosInstance.post).toHaveBeenCalledWith(
-                    'api/create_accounts',
-                    mockAccounts
-                );
-            });
-
-            process.env.VITE_API_ENDPOINT = originalEnv;
-        });
-
-        it('success toast describes the saved accounts as text', async () => {
-            const { toast } = require('sonner');
-            mockAxiosInstance.post.mockResolvedValue({ data: { data: mockAccounts } });
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            await waitFor(() => {
-                expect(toast.success).toHaveBeenCalledWith("Accounts Created", {
-                    description: `Saved ${mockAccounts.length} bank account(s)`,
-                    duration: 3500,
-                });
-            });
-        });
-    });
-
-    describe('Error Handling', () => {
-        it('error toast is shown when stripe returns error', async () => {
-            const mockError = {
-                error: {
-                    message: 'Connection failed'
-                }
-            };
-            mockCollectFinancialConnectionsAccounts.mockResolvedValue(mockError);
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            await waitFor(() => {
-                const { toast } = require('sonner');
-                expect(toast.error).toHaveBeenCalledWith('Error', {
-                    description: 'Connection failed Please refresh the page and try again.',
-                    duration: 3500,
-                });
-            });
-        });
-
-        it('error toast is shown when no accounts are linked', async () => {
-            mockCollectFinancialConnectionsAccounts.mockResolvedValue({
-                financialConnectionsSession: {
-                    accounts: []
-                }
-            });
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            await waitFor(() => {
-                const { toast } = require('sonner');
-                expect(toast.error).toHaveBeenCalledWith('Error', {
-                    description: 'No new accounts were linked',
-                    duration: 3500,
-                });
-            });
-        });
-
-        it('API error is handled gracefully', async () => {
-            mockAxiosInstance.post.mockRejectedValue(new Error('API Error'));
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            await waitFor(() => {
-                const { toast } = require('sonner');
-                expect(toast.error).toHaveBeenCalledWith('Error', {
-                    description: 'API Error',
-                    duration: 3500,
-                });
-            });
-        });
-
-        it('setStripeAccounts is not called when there is an error', async () => {
-            const mockError = {
-                error: {
-                    message: 'Connection failed'
-                }
-            };
-            mockCollectFinancialConnectionsAccounts.mockResolvedValue(mockError);
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            await waitFor(() => expect(button).not.toBeDisabled());
-
-            expect(mockSetStripeAccounts).not.toHaveBeenCalled();
-        });
-
-        it('function returns early when stripe is not available', async () => {
-            // Mock stripe as null
-            const { useStripe } = require('@stripe/react-stripe-js');
-            useStripe.mockReturnValue(null);
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            // Should not call any Stripe methods
-            expect(mockCollectFinancialConnectionsAccounts).not.toHaveBeenCalled();
-            expect(mockSetStripeAccounts).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('User Interactions', () => {
-        it('default form submission is prevented', async () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-
-            // Simulate the click event
-            fireEvent.click(button);
-
-            await waitFor(() => {
-                expect(mockCollectFinancialConnectionsAccounts).toHaveBeenCalled();
-            });
-        });
-    });
-
-    describe('Accessibility', () => {
-        it('proper button structure is present', () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            expect(button).toBeInTheDocument();
-        });
-
-        it('spinner has proper accessibility attributes', async () => {
-            const respond = deferStripeResponse();
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            const spinner = document.querySelector('.animate-spin');
-            expect(spinner).toBeInTheDocument();
-            respond();
-            await waitFor(() => expect(button).not.toBeDisabled());
-        });
-    });
-
-    describe('State Management', () => {
-        it('notification state is initialized correctly', () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            expect(screen.queryByTestId('notification')).not.toBeInTheDocument();
-        });
-
-        it('loading state is initialized correctly', () => {
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            expect(screen.queryByTestId('spinner')).not.toBeInTheDocument();
-        });
-
-        it('loading state is updated during API call', async () => {
-            const respond = deferStripeResponse();
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            expect(document.querySelector('.animate-spin')).toBeInTheDocument();
-            expect(mockSetStripeAccounts).not.toHaveBeenCalled();
-
-            respond();
-
-            await waitFor(() => expect(button).not.toBeDisabled());
-            expect(mockSetStripeAccounts).toHaveBeenCalledWith(mockAccounts);
-        });
-    });
-
-    describe('Environment Configuration', () => {
-        it('VITE_API_ENDPOINT environment variable is used', async () => {
-            const originalEnv = process.env.VITE_API_ENDPOINT;
-            process.env.VITE_API_ENDPOINT = 'https://api.example.com/';
-
-            render(
-                <FinancialConnectionsForm
-                    fcsess_secret={mockFcsessSecret}
-                    setStripeAccounts={mockSetStripeAccounts}
-                />
-            );
-
-            const button = screen.getByRole('button', { name: /connect your bank/i });
-            await userEvent.click(button);
-
-            await waitFor(() => {
-                expect(mockAxiosInstance.post).toHaveBeenCalledWith(
-                    'api/create_accounts',
-                    mockAccounts
-                );
-            });
-
-            // Restore original environment
-            process.env.VITE_API_ENDPOINT = originalEnv;
-        });
+        expect(toast.error).toHaveBeenCalledWith('Error', { description: 'Network Error', duration: 3500 });
+        expect(toast.success).not.toHaveBeenCalled();
     });
 });

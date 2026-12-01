@@ -115,7 +115,7 @@ Notes that aren't obvious from `.env.example`:
 ```bash
 bash scripts/sandbox.sh   # Seed, then serve the API and client; log in as sandbox@budgit.local / sandbox-password
 ```
-`BUDGIT_SANDBOX=1` makes `constants.py` load the committed `server/sandbox.env` instead of `.env`, and makes `clients.py` use the offline fakes in `server/sandbox/fakes.py`. `make sandbox` drops and recreates the `budgit_sandbox` database, migrates it, and fills it by running the real refresh code against those fakes (`server/sandbox/seed.py`, data in `server/sandbox/data.py`). It needs a local Postgres server; shell variables override `sandbox.env`, e.g. `DATABASE_NAME=budgit_sandbox_<name>` for a separate copy (the seed refuses names without the `budgit_sandbox` prefix). Connecting a new bank account opens Stripe's own window, so it doesn't work in the sandbox.
+`BUDGIT_SANDBOX=1` makes `constants.py` load the committed `server/sandbox.env` instead of `.env`, and makes `clients.py` use the offline fakes in `server/sandbox/fakes.py`. `make sandbox` drops and recreates the `budgit_sandbox` database, migrates it, and fills it by running the real refresh code against those fakes (`server/sandbox/seed.py`, data in `server/sandbox/data.py`). It needs a local Postgres server; shell variables override `sandbox.env`, e.g. `DATABASE_NAME=budgit_sandbox_<name>` for a separate copy (the seed refuses names without the `budgit_sandbox` prefix). Connecting a new bank account opens Stripe's own window, which can't run offline, so clicking through it in the sandbox stops there; the e2e linking journey in `client/e2e/sandbox.spec.ts` stands in for Stripe.js in the page instead.
 
 ## Further Documentation
 

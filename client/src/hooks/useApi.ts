@@ -500,12 +500,16 @@ export function useRefreshAccount(): UseMutationResult<void, Error, RefreshAccou
   });
 }
 
-export function useSubscribeToAccount(): UseMutationResult<void, Error, string> {
+export type LinkAccountsResult = components['schemas']['CreateAccountsResponse.CreateAccountsOut'];
+
+// Subscribes to accounts linked through Stripe so their transactions sync, and saves the ones that succeed
+export function useLinkAccounts(): UseMutationResult<LinkAccountsResult, Error, string[]> {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (accountId: string) => {
-      await axiosInstance.post('api/subscribe_to_account', { account_id: accountId });
+    mutationFn: async (accountIds: string[]) => {
+      const response = await axiosInstance.post('api/create_accounts', { account_ids: accountIds });
+      return response.data.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['connectedAccounts'] });

@@ -1,64 +1,58 @@
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  useStripe
-} from "@stripe/react-stripe-js";
+import { useLinkAccounts } from "@/hooks/useApi";
+import { useStripe } from "@stripe/react-stripe-js";
 import { FinancialConnectionsSession } from "@stripe/stripe-js/types/api";
 import React, { useState } from "react";
-import axiosInstance from "../utils/axiosInstance";
 import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
 
-export default function FinancialConnectionsForm({ fcsess_secret, setStripeAccounts }:
-
-  { fcsess_secret: string, setStripeAccounts: (accounts: FinancialConnectionsSession.Account[]) => void }) {
+// A Financial Connections session can only be collected once, so `onFinished` runs after every attempt
+// to let the page start a fresh session for the next one.
+export default function FinancialConnectionsForm({ fcsess_secret, onFinished }: { fcsess_secret: string, onFinished: () => void }) {
   const stripe = useStripe();
-
-
+  const linkAccounts = useLinkAccounts();
   const [isLoading, setIsLoading] = useState(false);
-
-  const storeAccounts = (accounts: FinancialConnectionsSession.Account[]) => {
-    axiosInstance.post(`api/create_accounts`, accounts)
-      .then(() => showSuccessToast(`Saved ${accounts.length} bank account(s)`, "Accounts Created"))
-      .catch(showErrorToast);
-  }
 
   const handleSubmit = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
-
-    if (!stripe) {
-      // Stripe.js has not yet loaded.
-      // Make sure to disable form submission until Stripe.js has loaded.
-      return;
-    }
+    if (!stripe) return;
 
     setIsLoading(true);
-    const financialConnectionsSessionResult = await stripe.collectFinancialConnectionsAccounts({ clientSecret: fcsess_secret });
+    try {
+      const result = await stripe.collectFinancialConnectionsAccounts({ clientSecret: fcsess_secret });
+      if (result.error) {
+        showErrorToast(new Error(result.error.message));
+        return;
+      }
 
-    if (financialConnectionsSessionResult.error) {
-      showErrorToast(new Error(`${financialConnectionsSessionResult.error.message} Please refresh the page and try again.`));
-    } else if (financialConnectionsSessionResult.financialConnectionsSession.accounts.length === 0) {
-      showErrorToast(new Error("No new accounts were linked"));
-    } else {
-      const returnedAccounts = financialConnectionsSessionResult.financialConnectionsSession.accounts
-      setStripeAccounts(returnedAccounts)
-      storeAccounts(returnedAccounts)
+      const accounts = result.financialConnectionsSession.accounts;
+      if (accounts.length === 0) {
+        showErrorToast(new Error("No accounts were linked"));
+        return;
+      }
+
+      const { linked_account_ids, failed_account_ids } = await linkAccounts.mutateAsync(accounts.map(account => account.id));
+      const namesOf = (ids: string[]) => accounts.filter(account => ids.includes(account.id)).map(accountName).join(", ");
+      if (linked_account_ids.length > 0) {
+        showSuccessToast(`Transactions will sync for ${namesOf(linked_account_ids)}`, "Accounts linked");
+      }
+      if (failed_account_ids.length > 0) {
+        showErrorToast(new Error(`Could not subscribe to ${namesOf(failed_account_ids)}. Connect it again to retry.`));
+      }
+    } catch (error) {
+      showErrorToast(error);
+    } finally {
+      setIsLoading(false);
+      onFinished();
     }
-
-    setIsLoading(false);
   };
 
   return (
-    <>
-      <Button onClick={handleSubmit} disabled={isLoading || !stripe} id="submit">
-        <span id="button-text">
-          {isLoading ?
-            <Spinner
-              size="sm"
-            />
-            :
-            "Connect your bank"}
-        </span>
-      </Button>
-    </>
+    <Button onClick={handleSubmit} disabled={isLoading || !stripe} id="submit">
+      {isLoading ? <Spinner size="sm" /> : "Connect your bank"}
+    </Button>
   );
 }
+
+const accountName = (account: FinancialConnectionsSession.Account) =>
+  [account.institution_name, account.display_name].filter(Boolean).join(" ");

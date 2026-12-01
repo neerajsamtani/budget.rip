@@ -58,7 +58,6 @@ describe('ConnectedAccountsPage', () => {
             if (url.includes('connected_accounts')) return Promise.resolve({ data: mockConnectedAccounts });
             if (url.includes('accounts_and_balances')) return Promise.resolve({ data: mockAccountsAndBalances });
             if (url.includes('relink_account')) return Promise.resolve({ data: { clientSecret: 'secret' } });
-            if (url.includes('subscribe_to_account')) return Promise.resolve({ data: { success: true } });
             return Promise.resolve({ data: {} });
         });
         mockAxiosInstance.post.mockResolvedValue({ data: { clientSecret: 'secret' } });
