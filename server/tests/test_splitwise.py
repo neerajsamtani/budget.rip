@@ -6,6 +6,16 @@ from constants import PARTIES_TO_IGNORE, USER_FIRST_NAME
 from resources.splitwise import refresh_splitwise, splitwise_to_line_items
 
 
+class CreatedExpense(SimpleNamespace):
+    """What createExpense returns: an expense's fields with the SDK's getters"""
+
+    def getId(self):
+        return self.id
+
+    def getDescription(self):
+        return self.description
+
+
 @pytest.fixture
 def mock_splitwise_expense(mocker):
     """Mock Splitwise expense object"""
@@ -247,21 +257,17 @@ class TestSplitwiseAPI:
         assert error in response.get_json()["error"]
         mock_splitwise_client.createExpense.assert_not_called()
 
-    def test_created_expense_is_imported_and_its_line_item_returned(self, test_client, jwt_token, mocker):
-        """A created Splitwise expense is imported right away, so its line item can be linked to the charge it splits"""
+    def test_created_expense_is_imported_on_its_own_and_its_line_item_returned(self, test_client, jwt_token, mocker):
+        """A created Splitwise expense is imported right away, without a full refresh, so it can be linked to its charge"""
         from models.database import SessionLocal
         from models.sql_models import LineItem
 
         current_user = mocker.Mock()
         current_user.getId.return_value = 1
-        created_expense = mocker.Mock()
-        created_expense.getId.return_value = 999
-        created_expense.getDescription.return_value = "Dinner"
         mock_splitwise_client = mocker.patch("resources.splitwise.splitwise_client")
         mock_splitwise_client.getCurrentUser.return_value = current_user
-        mock_splitwise_client.createExpense.return_value = (created_expense, None)
-        mock_splitwise_client.getExpenses.return_value = [
-            SimpleNamespace(
+        mock_splitwise_client.createExpense.return_value = (
+            CreatedExpense(
                 id=999,
                 deleted_at=None,
                 date="2024-01-15T17:00:00Z",
@@ -272,8 +278,9 @@ class TestSplitwiseAPI:
                     {"first_name": "Priya", "net_balance": "-30.00"},
                     {"first_name": "Marcus", "net_balance": "-30.00"},
                 ],
-            )
-        ]
+            ),
+            None,
+        )
 
         response = test_client.post(
             "/api/splitwise/expenses",
@@ -282,6 +289,7 @@ class TestSplitwiseAPI:
         )
 
         assert response.status_code == 201
+        mock_splitwise_client.getExpenses.assert_not_called()
         line_item_id = response.get_json()["data"]["line_item_id"]
         with SessionLocal() as db:
             line_item = db.get(LineItem, line_item_id)
@@ -291,13 +299,10 @@ class TestSplitwiseAPI:
         """The expense exists in Splitwise even if importing it fails, so creation still succeeds without a line item"""
         current_user = mocker.Mock()
         current_user.getId.return_value = 1
-        created_expense = mocker.Mock()
-        created_expense.getId.return_value = 999
-        created_expense.getDescription.return_value = "Dinner"
         mock_splitwise_client = mocker.patch("resources.splitwise.splitwise_client")
         mock_splitwise_client.getCurrentUser.return_value = current_user
-        mock_splitwise_client.createExpense.return_value = (created_expense, None)
-        mock_splitwise_client.getExpenses.side_effect = ConnectionError("Splitwise is down")
+        mock_splitwise_client.createExpense.return_value = (CreatedExpense(id=999, description="Dinner"), None)
+        mocker.patch("resources.splitwise.bulk_upsert_transactions", side_effect=ConnectionError("database is down"))
 
         response = test_client.post(
             "/api/splitwise/expenses",

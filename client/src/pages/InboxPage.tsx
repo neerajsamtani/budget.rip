@@ -121,6 +121,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     const [dateOverride, setDateOverride] = useState("");
     const [isDuplicate, setIsDuplicate] = useState(false);
     const [splitOpen, setSplitOpen] = useState(false);
+    const [splitIds, setSplitIds] = useState<string[]>([]);
     const { data: existingTags = [], isLoading: tagsLoading } = useTags();
     const { data: categories = [] } = useCategories();
     // Filed in the last 90 days, to put the categories you use most often first (day-rounded so the query is shared)
@@ -160,10 +161,12 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     const canMakeRule = !!merchant && suggestion?.source !== "event_hint";
     const isPending = createEvent.isPending || acceptSuggestion.isPending;
 
-    const file = async (extraIds: string[] = []) => {
+    const file = async (splitId?: string) => {
         if (!category) return;
         // A Splitwise expense created and filed in one step isn't in the list yet, so its id is passed in
-        const lineItemIds = [...groupIds, ...extraIds];
+        const lineItemIds = [...new Set([...groupIds, ...(splitId ? [splitId] : [])])];
+        // Undo would delete only the expense here, leaving friends charged in Splitwise
+        const includesSplit = !!splitId || lineItemIds.some(id => splitIds.includes(id));
         // Accepting a suggestion can't carry tags or the other options, so those file as a new event instead
         const usesOptions = tags.length > 0 || !!dateOverride || (isDuplicate && linked.length > 0);
         try {
@@ -187,12 +190,12 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
             }
             onDone(lineItemIds);
             lineItemsDispatch({ type: "remove_line_items", lineItemIds });
-            showSuccessToast(`${name.trim()} · ${category.name}${makeRule ? " · rule saved" : ""}`, "Filed", {
+            showSuccessToast(`${name.trim()} · ${category.name}${makeRule ? " · rule saved" : ""}`, "Filed", includesSplit ? undefined : {
                 label: "Undo",
                 onClick: () => deleteEvent.mutateAsync(event.id).then(() => refetch?.(), showErrorToast),
             });
         } catch (error) {
-            showErrorToast(error);
+            showErrorToast(error, splitId ? "Added to Splitwise and linked, but not filed" : "Error");
         }
     };
 
@@ -291,7 +294,10 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                     onLink={id => setLinkedIds(ids => [...ids, id])}
                     onUnlink={id => setLinkedIds(ids => ids.filter(linkedId => linkedId !== id))}
                     fileTotal={canFile ? netAmount : undefined}
-                    onSplitAndFile={id => void file([id])}
+                    onSplit={(id, andFile) => {
+                        setSplitIds(ids => [...ids, id]);
+                        if (andFile) void file(id);
+                    }}
                     onSplitOpenChange={setSplitOpen}
                 />
 

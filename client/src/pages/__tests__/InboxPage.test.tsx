@@ -1,5 +1,6 @@
 import userEvent from '@testing-library/user-event';
 import React from 'react';
+import { toast } from 'sonner';
 import { LineItemInterface, useLineItems } from '../../contexts/LineItemsContext';
 import { mockAxiosInstance, render, screen, setViewportWidth, waitFor, within } from '../../utils/test-utils';
 import InboxPage from '../InboxPage';
@@ -10,6 +11,7 @@ jest.mock('../../contexts/LineItemsContext', () => ({
     useLineItemsDispatch: () => mockDispatch,
 }));
 const mockUseLineItems = useLineItems as jest.MockedFunction<typeof useLineItems>;
+jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 
 const DAY = 24 * 60 * 60;
 const dinner: LineItemInterface = {
@@ -19,6 +21,11 @@ const dinner: LineItemInterface = {
 const payback: LineItemInterface = {
     id: 'li_alex', date: dinner.date, amount: -32.25, source: 'venmo_api',
     description: 'dinner split', responsible_party: 'Alex', payment_method: 'Venmo',
+};
+// The Splitwise expense created by a split, once the inbox has refetched it
+const split: LineItemInterface = {
+    id: 'li_split', date: dinner.date, amount: -32.25, source: 'splitwise_api',
+    description: 'Nopa', responsible_party: 'Alex', payment_method: 'Splitwise',
 };
 const coffee: LineItemInterface = {
     id: 'li_coffee', date: dinner.date - 5 * DAY, amount: 5.5, source: 'stripe_api',
@@ -86,6 +93,58 @@ describe('InboxPage', () => {
             expect(screen.getByText('Finish the split above to file')).toBeInTheDocument();
             await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
             expect(screen.getByRole('button', { name: 'File · $64.50' })).toBeInTheDocument();
+        });
+
+        it('filing offers Undo, which takes the expense back out', async () => {
+            render(<InboxPage />);
+
+            await userEvent.click(await screen.findByRole('button', { name: 'Dining' }));
+            await userEvent.click(screen.getByRole('button', { name: 'File · $64.50' }));
+
+            await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Filed', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })));
+        });
+
+        describe('splitting on Splitwise and filing in one step', () => {
+            beforeEach(() => {
+                mockUseLineItems.mockReturnValue({ lineItems: [dinner, coffee, split], isPending: false, refetch: jest.fn() });
+                mockAxiosInstance.get.mockImplementation(async (url: string) => {
+                    if (url === 'api/categories') return { data: { data: [{ id: 'cat_dining', name: 'Dining' }] } };
+                    if (url === 'api/splitwise/current-user') return { data: { data: { id: 1 } } };
+                    if (url === 'api/splitwise/friends') return { data: { data: [{ id: 4, first_name: 'Alex', last_name: '', name: 'Alex', email: null }] } };
+                    return { data: { data: [] } };
+                });
+            });
+
+            async function splitAndFile() {
+                render(<InboxPage />);
+                await userEvent.click(await screen.findByRole('button', { name: 'Dining' }));
+                await userEvent.click(screen.getByRole('button', { name: 'Split on Splitwise' }));
+                await userEvent.click(await screen.findByRole('button', { name: 'Alex' }));
+                await userEvent.click(screen.getByRole('button', { name: 'Add to Splitwise & file · $32.25' }));
+            }
+
+            it('offers no Undo, since undoing would leave friends charged in Splitwise', async () => {
+                mockAxiosInstance.post.mockImplementation(async (url: string) => url === 'api/splitwise/expenses'
+                    ? { data: { data: { id: 7, description: 'Nopa', line_item_id: 'li_split' } } }
+                    : { data: { id: 'evt_1' } });
+                await splitAndFile();
+
+                await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Filed', expect.objectContaining({ action: undefined })));
+                expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/events', expect.objectContaining({ line_items: ['li_dinner', 'li_split'] }));
+            });
+
+            it('a failed file says the split was added and keeps it linked to file again', async () => {
+                mockAxiosInstance.post.mockImplementation(async (url: string) => {
+                    if (url === 'api/splitwise/expenses') return { data: { data: { id: 7, description: 'Nopa', line_item_id: 'li_split' } } };
+                    if (url === 'api/events') throw new Error('Network Error');
+                    return { data: { data: { suggestion: null } } };
+                });
+                await splitAndFile();
+
+                await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Added to Splitwise and linked, but not filed', expect.objectContaining({ description: 'Network Error' })));
+                expect(screen.getByRole('list', { name: 'Linked transactions' })).toHaveTextContent('Splitwise');
+                expect(screen.getByRole('button', { name: 'File · $32.25' })).toBeEnabled();
+            });
         });
 
         it('tags, a different date and "same purchase twice" are filed with the expense', async () => {

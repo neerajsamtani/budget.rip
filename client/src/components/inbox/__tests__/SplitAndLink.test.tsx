@@ -161,16 +161,18 @@ describe('SplitAndLink', () => {
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Add to Splitwise' })).not.toBeInTheDocument());
     });
 
-    it('with the form ready to file, one button adds the split and files at your share', async () => {
+    it('with the form ready to file, one button adds the split, links it, and files at your share', async () => {
         mockAxiosInstance.post.mockResolvedValue({ data: { data: { id: 10, description: 'Dinner', line_item_id: 'li_splitwise' } } });
-        const onSplitAndFile = jest.fn();
-        render(<SplitAndLink lineItem={dinner} lineItems={[dinner]} name="Dinner" linkedIds={[]} onLink={jest.fn()} onUnlink={jest.fn()} fileTotal={90} onSplitAndFile={onSplitAndFile} />);
+        const onLink = jest.fn();
+        const onSplit = jest.fn();
+        render(<SplitAndLink lineItem={dinner} lineItems={[dinner]} name="Dinner" linkedIds={[]} onLink={onLink} onUnlink={jest.fn()} fileTotal={90} onSplit={onSplit} />);
 
         await userEvent.click(screen.getByRole('button', { name: 'Split on Splitwise' }));
         await userEvent.click(await screen.findByRole('button', { name: 'Alex' }));
         await userEvent.click(screen.getByRole('button', { name: 'Add to Splitwise & file · $45.00' }));
 
-        await waitFor(() => expect(onSplitAndFile).toHaveBeenCalledWith('li_splitwise'));
+        await waitFor(() => expect(onSplit).toHaveBeenCalledWith('li_splitwise', true));
+        expect(onLink).toHaveBeenCalledWith('li_splitwise');
     });
 
     it('choosing a friend who already paid you back warns before they are charged twice', async () => {

@@ -69,24 +69,33 @@ class FakeSplitwiseClient:
         """Store the expense like Splitwise would, so the next getExpenses returns it."""
         expense_id = 950_000 + len(data.SPLITWISE_EXPENSES)
         date = expense.getDate() or datetime.now(UTC).strftime("%Y-%m-%d")
-        data.SPLITWISE_EXPENSES.append(
-            {
-                "id": expense_id,
-                "deleted_at": None,
-                "date": date if "T" in date else f"{date}T17:00:00Z",
-                "description": expense.getDescription(),
-                "cost": expense.getCost(),
-                "currency_code": expense.getCurrencyCode(),
-                "users": [
-                    {
-                        "first_name": USER_FIRST_NAME if user.getId() == 1 else self.FRIENDS[user.getId()],
-                        "net_balance": f"{float(user.getPaidShare()) - float(user.getOwedShare()):.2f}",
-                    }
-                    for user in expense.getUsers()
-                ],
-            }
-        )
-        return SimpleNamespace(getId=lambda: expense_id, getDescription=expense.getDescription), None
+        record = {
+            "id": expense_id,
+            "deleted_at": None,
+            "date": date if "T" in date else f"{date}T17:00:00Z",
+            "description": expense.getDescription(),
+            "cost": expense.getCost(),
+            "currency_code": expense.getCurrencyCode(),
+            "users": [
+                {
+                    "first_name": USER_FIRST_NAME if user.getId() == 1 else self.FRIENDS[user.getId()],
+                    "net_balance": f"{float(user.getPaidShare()) - float(user.getOwedShare()):.2f}",
+                }
+                for user in expense.getUsers()
+            ],
+        }
+        data.SPLITWISE_EXPENSES.append(record)
+        return _SplitwiseExpense(**vars(_namespace(record))), None
+
+
+class _SplitwiseExpense(SimpleNamespace):
+    """The created expense Splitwise returns: the same fields getExpenses has, plus the SDK's getters."""
+
+    def getId(self):
+        return self.id
+
+    def getDescription(self):
+        return self.description
 
 
 class FakeStripeHTTPClient(stripe.HTTPClient):

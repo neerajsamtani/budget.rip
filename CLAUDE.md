@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Budgit is a personal finance app. It aggregates transactions from Stripe (bank connections), Venmo, Splitwise and manual cash entries, and supports review, categorization and analytics.
+Budgit is a personal finance app. It aggregates transactions from Stripe (bank connections), Venmo, Splitwise and manual cash entries, files them into categorized expenses, and shows where the money went.
 
 - `client/` - React 18 + TypeScript (Vite, shadcn/ui, Tailwind CSS 4, TanStack Query, React Router 6, Jest)
 - `server/` - Flask 3 + APIFlask on Python 3.12+ (SQLAlchemy 2, PostgreSQL, Alembic, Flask-JWT-Extended, pytest)
@@ -23,8 +23,8 @@ Budgit is a personal finance app. It aggregates transactions from Stripe (bank c
 ### Data Flow
 1. **Ingestion**: `venmo_to_line_items`, `splitwise_to_line_items` and `stripe_to_line_items` store raw API data in `transactions`
 2. **Normalization**: each transaction becomes one row in `line_items`; the unique `transaction_id` prevents duplicates when APIs are re-fetched
-3. **Review**: line items start uncategorized; the user reviews them in the UI and groups them into `events` (many-to-many via `event_line_items`), assigning a category and tags
-4. **Suggestions**: `event_hints` are user-defined CEL rules that prefill event name/category; `event_suggestions` store materialized single-line-item suggestions and their review state
+3. **Filing**: line items start unfiled and wait in the Inbox. The user files each one, together with any transactions linked to it (a friend's Venmo payback, a Splitwise split created from the Inbox), as an `event` (many-to-many via `event_line_items`) with a category and tags. The UI calls events "expenses", and an expense's amount is the net of its line items
+4. **Suggestions**: `event_hints` are user-defined CEL rules (called "Rules" in Settings) that prefill event name/category; `event_suggestions` store materialized single-line-item suggestions and their review state
 
 All tables are defined in `server/models/sql_models.py`.
 
@@ -60,9 +60,10 @@ Dependencies are managed by uv (`uv sync`, `uv run <command>`). `make help` list
 ### Client
 - Use `@/` for absolute imports (maps to `src/`)
 - Pages in `src/pages/`, components in `src/components/`, shadcn/ui primitives in `src/components/ui/`
+- Three screens, in a sidebar on desktop and bottom tabs on phones: Inbox (`/inbox`, filing, splitting and linking), Spending (`/`, totals, comparisons and charts for a month or a year, with the period in the URL) and Accounts (`/accounts`, connected accounts, and every transaction at `?view=transactions`). Expenses and transactions have detail pages at `/events/:id` and `/line_items/:id`; `App.tsx` redirects the routes of the pages these replaced
 - All API calls go through TanStack Query hooks in `src/hooks/useApi.ts`, using `axiosInstance` (`src/utils/axiosInstance.tsx`: cookies, CSRF header, 401 redirect)
 - Toasts via `showSuccessToast()` / `showErrorToast()` from `src/utils/toast-helpers.ts`
-- Line item state lives in `src/contexts/LineItemsContext.tsx`: a reducer (actions are its `Action` union) with separate state (`useLineItems()`) and dispatch (`useLineItemsDispatch()`) contexts
+- The unfiled line items behind the Inbox and its count badge live in `src/contexts/LineItemsContext.tsx`: a reducer (actions are its `Action` union) with separate state (`useLineItems()`) and dispatch (`useLineItemsDispatch()`) contexts
 
 ### Server
 - Routes are APIFlask `APIBlueprint`s in `resources/`, registered in `application.py`

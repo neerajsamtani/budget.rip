@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { logIn } from './helpers'
+import { logIn, spendingMonthOf } from './helpers'
 
 // Data comes from server/sandbox/data.py
 
@@ -89,21 +89,25 @@ test('filing a dinner with the friend\'s payback records one expense at the shar
   const inboxLink = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: /^Inbox/ })
   const before = Number((await inboxLink.textContent())?.replace('Inbox', ''))
 
-  await page.getByRole('button', { name: /^Nopa/ }).first().click()
+  const nopa = page.getByRole('button', { name: /^Nopa/ }).first()
+  const spending = await spendingMonthOf(nopa)
+  await nopa.click()
   await page.getByRole('list', { name: 'Suggested links' }).getByRole('listitem').filter({ hasText: 'Alex paid you back half of this' })
     .getByRole('button', { name: 'Link' }).click()
   await page.getByRole('button', { name: 'File · $32.25' }).click()
 
   await expect(page.getByText('Nopa · Dining')).toBeVisible()
   await expect(inboxLink).toHaveText(`Inbox${before - 2}`)
-  await page.goto('/')
+  await page.goto(spending)
   await page.getByRole('button', { name: /^Dining/ }).click()
   await expect(page.getByRole('link', { name: /^Nopa/ })).toContainText('$32.25')
 })
 
 test('splitting a charge on Splitwise files it at your share in one step', async ({ page }) => {
   await page.goto('/inbox')
-  await page.getByRole('button', { name: /^Nopa/ }).first().click()
+  const nopa = page.getByRole('button', { name: /^Nopa/ }).first()
+  const spending = await spendingMonthOf(nopa)
+  await nopa.click()
 
   await page.getByRole('button', { name: 'Split on Splitwise' }).click()
   await page.getByRole('button', { name: 'Alex', exact: true }).click()
@@ -115,7 +119,7 @@ test('splitting a charge on Splitwise files it at your share in one step', async
 
   await expect(page.getByText('Nopa · Dining')).toBeVisible()
 
-  await page.goto('/')
+  await page.goto(spending)
   await page.getByRole('button', { name: /^Dining/ }).click()
   await expect(page.getByRole('link', { name: /^Nopa/ }).filter({ hasText: '$21.50' })).toBeVisible()
 })

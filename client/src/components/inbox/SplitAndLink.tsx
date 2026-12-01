@@ -24,7 +24,8 @@ interface SplitAndLinkProps {
     onUnlink: (id: string) => void;
     // What File would record once a Splitwise split is added, when the form is ready to file; enables "Add & file"
     fileTotal?: number;
-    onSplitAndFile?: (lineItemId: string) => void;
+    // A Splitwise expense was created and linked; andFile when the user chose to file along with it
+    onSplit?: (lineItemId: string, andFile: boolean) => void;
     onSplitOpenChange?: (open: boolean) => void;
 }
 
@@ -268,7 +269,7 @@ function SplitwisePanel({ charges, paybacks, name, fileTotal, onCreated, onClose
  * Everything that makes an expense cost less than the charge: paybacks we spotted, transactions linked by hand, and
  * a Splitwise expense created on the spot. Linked transactions are filed together as one expense.
  */
-export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onUnlink, fileTotal, onSplitAndFile, onSplitOpenChange }: SplitAndLinkProps) {
+export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onUnlink, fileTotal, onSplit, onSplitOpenChange }: SplitAndLinkProps) {
     const [panel, setPanelState] = useState<"splitwise" | "link" | null>(null);
     const setPanel = (next: "splitwise" | "link" | null) => {
         setPanelState(next);
@@ -299,18 +300,18 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
                     charges={[lineItem, ...linked].filter(charge => charge.amount > 0)}
                     paybacks={[...linked, ...suggestions.map(suggestion => suggestion.lineItem)]}
                     name={name}
-                    fileTotal={onSplitAndFile ? fileTotal : undefined}
+                    fileTotal={onSplit ? fileTotal : undefined}
                     onClose={() => setPanel(null)}
                     onCreated={(lineItemId, andFile) => {
                         setPanel(null);
-                        if (lineItemId && andFile) {
-                            onSplitAndFile?.(lineItemId);
-                        } else if (lineItemId) {
-                            onLink(lineItemId);
-                            showSuccessToast("Linked to this expense, so it counts only your share", "Added to Splitwise");
-                        } else {
+                        if (!lineItemId) {
                             showSuccessToast("It will appear after the next sync, ready to link", "Added to Splitwise");
+                            return;
                         }
+                        // Linked even when filing along with it, so a failed file leaves it in place to retry
+                        onLink(lineItemId);
+                        onSplit?.(lineItemId, andFile);
+                        if (!andFile) showSuccessToast("Linked to this expense, so it counts only your share", "Added to Splitwise");
                     }}
                 />
             )}
