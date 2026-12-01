@@ -103,8 +103,8 @@ def test_sandbox_user_logs_in_with_the_documented_credentials(sandbox_clients, t
 
 
 def test_fake_stripe_names_the_request_it_cannot_serve(sandbox_clients):
-    with pytest.raises(stripe.InvalidRequestError, match="Sandbox Stripe has no fake for GET /v1/customers/cus_x"):
-        stripe.Customer.retrieve("cus_x", api_key="sk_test_sandbox", stripe_version=STRIPE_API_VERSION)
+    with pytest.raises(stripe.InvalidRequestError, match="Sandbox Stripe has no fake for GET /v1/payment_intents/pi_x"):
+        stripe.PaymentIntent.retrieve("pi_x", api_key="sk_test_sandbox", stripe_version=STRIPE_API_VERSION)
 
 
 @pytest.mark.parametrize("database_name", ["budgit", "budgit_production"])

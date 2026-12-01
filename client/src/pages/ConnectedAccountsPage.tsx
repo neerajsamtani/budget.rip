@@ -3,7 +3,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Elements } from "@stripe/react-stripe-js";
-import { FinancialConnectionsSession } from "@stripe/stripe-js/types/api";
 import { Stripe } from "@stripe/stripe-js/types/stripe-js";
 import { RefreshCw } from "lucide-react";
 import React, { useState } from "react";
@@ -12,7 +11,7 @@ import FinancialConnectionsForm from "../components/FinancialConnectionsForm";
 import { PageContainer, PageHeader } from "../components/ui/layout";
 import { StatusBadge } from "../components/ui/status-badge";
 import { Body, H1, H4 } from "../components/ui/typography";
-import { ConnectedAccount, StripeAccount, useAccountsAndBalances, useConnectedAccounts, useCreateFinancialConnectionsSession, useRefreshAccount, useRelinkAccount, useSubscribeToAccount } from "../hooks/useApi";
+import { ConnectedAccount, StripeAccount, useAccountsAndBalances, useConnectedAccounts, useCreateFinancialConnectionsSession, useRefreshAccount, useRelinkAccount } from "../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
 
 const BALANCE_OUTDATED_AFTER_DAYS = 7;
@@ -20,7 +19,6 @@ const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 export default function ConnectedAccountsPage({ stripePromise }: { stripePromise: Promise<Stripe | null> }) {
     const [clientSecret, setClientSecret] = useState("");
-    const [stripeAccounts, setStripeAccounts] = useState<FinancialConnectionsSession.Account[]>([])
     const [refreshingAccountId, setRefreshingAccountId] = useState<string | null>(null)
 
     const {
@@ -45,7 +43,6 @@ export default function ConnectedAccountsPage({ stripePromise }: { stripePromise
     } = useAccountsAndBalances()
     const balances = accountsAndBalances ?? {}
     const createSessionMutation = useCreateFinancialConnectionsSession()
-    const subscribeToAccountMutation = useSubscribeToAccount()
     const relinkAccountMutation = useRelinkAccount()
     const refreshAccountMutation = useRefreshAccount()
 
@@ -114,31 +111,6 @@ export default function ConnectedAccountsPage({ stripePromise }: { stripePromise
                 });
             }
         })
-    }
-
-    const subscribeToAccounts = () => {
-        if (stripeAccounts) {
-            for (const account of stripeAccounts) {
-                subscribeToAccountMutation.mutate(account.id, {
-                    onSuccess: () => toast.info("Notification", {
-                        description: `Subscribed to the account ${account.id}`,
-                        duration: 3500,
-                    }),
-                    onError: (error: Error) => {
-                        toast.error("Error", {
-                            description: error.message || `Failed to subscribe to account ${account.id}`,
-                            duration: 3500,
-                        });
-                    }
-                })
-            }
-        }
-        setClientSecret("")
-        setStripeAccounts([])
-        toast.info("Notification", {
-            description: "Subscribing to the accounts provided. Data will refresh automatically.",
-            duration: 3500,
-        });
     }
 
     const relinkAccount = (accountId: string) => {
@@ -464,33 +436,9 @@ export default function ConnectedAccountsPage({ stripePromise }: { stripePromise
             <div className="space-y-8">
                 <div className="space-y-4">
                     {clientSecret ? (
-                        stripeAccounts.length > 0 ? (
-                            <div className="space-y-4">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Bank Accounts Received:</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {stripeAccounts.map(account => (
-                                            <TableRow key={account.id}>
-                                                <TableCell>
-                                                    {account.institution_name} {account.subcategory} ({account.id})
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                                <Button onClick={subscribeToAccounts}>
-                                    Subscribe to these accounts
-                                </Button>
-                            </div>
-                        ) : (
-                            <Elements options={options} stripe={stripePromise}>
-                                <FinancialConnectionsForm fcsess_secret={clientSecret} setStripeAccounts={setStripeAccounts} />
-                            </Elements>
-                        )
+                        <Elements options={options} stripe={stripePromise}>
+                            <FinancialConnectionsForm fcsess_secret={clientSecret} onFinished={() => setClientSecret("")} />
+                        </Elements>
                     ) : (
                         <Button onClick={createSession}>
                             Connect A New Account

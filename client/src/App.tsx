@@ -11,6 +11,7 @@ import {
   BrowserRouter as Router,
   Routes
 } from "react-router-dom";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { ProtectedRoute, PublicOnlyRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./contexts/AuthContext";
 import { useLineItemsDispatch } from "./contexts/LineItemsContext";
@@ -201,19 +202,21 @@ export default function App() {
           </div>
         </Navbar>
 
-        <Suspense fallback={<div className="flex justify-center py-20"><Spinner size="md" /></div>}>
-          <Routes>
-            <Route path="/" element={<ProtectedRoute><LineItemsToReviewPage /></ProtectedRoute>} />
-            <Route path="/events" element={<ProtectedRoute><EventsPage /></ProtectedRoute>} />
-            <Route path="/events/:eventId" element={<ProtectedRoute><EventDetailPage /></ProtectedRoute>} />
-            <Route path="/line_items" element={<ProtectedRoute><LineItemsPage /></ProtectedRoute>} />
-            <Route path="/line_items/:lineItemId" element={<ProtectedRoute><LineItemDetailPage /></ProtectedRoute>} />
-            <Route path="/connected_accounts" element={<ProtectedRoute><ConnectedAccountsPage stripePromise={stripePromise} /></ProtectedRoute>} />
-            <Route path="/graphs" element={<ProtectedRoute><GraphsPage /></ProtectedRoute>} />
-            <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-            <Route path="/login" element={<PublicOnlyRoute><LoginPage /></PublicOnlyRoute>} />
-          </Routes>
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<div className="flex justify-center py-20"><Spinner size="md" /></div>}>
+            <Routes>
+              <Route path="/" element={<ProtectedRoute><LineItemsToReviewPage /></ProtectedRoute>} />
+              <Route path="/events" element={<ProtectedRoute><EventsPage /></ProtectedRoute>} />
+              <Route path="/events/:eventId" element={<ProtectedRoute><EventDetailPage /></ProtectedRoute>} />
+              <Route path="/line_items" element={<ProtectedRoute><LineItemsPage /></ProtectedRoute>} />
+              <Route path="/line_items/:lineItemId" element={<ProtectedRoute><LineItemDetailPage /></ProtectedRoute>} />
+              <Route path="/connected_accounts" element={<ProtectedRoute><ConnectedAccountsPage stripePromise={stripePromise} /></ProtectedRoute>} />
+              <Route path="/graphs" element={<ProtectedRoute><GraphsPage /></ProtectedRoute>} />
+              <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+              <Route path="/login" element={<PublicOnlyRoute><LoginPage /></PublicOnlyRoute>} />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
       </Router>
     </React.StrictMode>
   );

@@ -74,3 +74,31 @@ test('connected accounts list the fake providers and bank balances', async ({ pa
   await expect(page.getByRole('cell', { name: 'Splitwise - Neeraj Sandbox', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Net Worth: $4,181.05' })).toBeVisible()
 })
+
+test('linking banks subscribes the accounts Stripe accepts and names the ones it rejects', async ({ page }) => {
+  // Stripe's real window can't run offline, so stand in for Stripe.js: its loader uses an existing window.Stripe,
+  // and the user "picks" a sandbox account plus one the fake Stripe API doesn't know, which fails to subscribe
+  await page.addInitScript(() => {
+    const account = (id: string, institution_name: string, display_name: string) => ({ id, institution_name, display_name })
+    const stripe = {
+      elements: () => ({ update() {}, getElement: () => null }),
+      createToken() {}, createPaymentMethod() {}, confirmCardPayment() {},
+      collectFinancialConnectionsAccounts: async ({ clientSecret }: { clientSecret: string }) => ({
+        financialConnectionsSession: {
+          accounts: clientSecret === 'fcsess_sandbox_secret'
+            ? [account('fca_sandbox_checking', 'Sandbox Bank', 'Sandbox Checking'), account('fca_closed', 'Closed Bank', 'Old Savings')]
+            : [],
+        },
+      }),
+    }
+    Object.assign(window, { Stripe: () => stripe })
+  })
+  await page.goto('/connected_accounts')
+
+  await page.getByRole('button', { name: 'Connect A New Account' }).click()
+  await page.getByRole('button', { name: 'Connect your bank' }).click()
+
+  await expect(page.getByText('Transactions will sync for Sandbox Bank Sandbox Checking')).toBeVisible()
+  await expect(page.getByText('Could not subscribe to Closed Bank Old Savings. Connect it again to retry.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Connect A New Account' })).toBeVisible()
+})

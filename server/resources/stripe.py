@@ -3,7 +3,8 @@ from typing import Any, Dict, List, Optional
 
 import requests  # Still needed for Authorization endpoint (not yet in SDK)
 import stripe
-from flask import Blueprint, Response, jsonify, request
+from apiflask import APIBlueprint, abort
+from flask import Response, jsonify
 from flask_jwt_extended import get_current_user, jwt_required
 
 from clients import stripe_client
@@ -22,6 +23,8 @@ from queries import (
     get_transactions,
 )
 from resources.line_item import LineItem
+from resources.schemas.category import ErrorResponse
+from resources.schemas.stripe import CreateAccountsIn, CreateAccountsResponse
 from utils.event_suggestions import generate_event_suggestions
 from utils.pg_bulk_ops import (
     bulk_upsert_bank_accounts,
@@ -31,7 +34,9 @@ from utils.pg_bulk_ops import (
 
 logger = logging.getLogger(__name__)
 
-stripe_blueprint = Blueprint("stripe", __name__)
+stripe_blueprint = APIBlueprint("stripe", __name__)
+
+_SECURITY = [{"jwtCookie": []}]
 
 if STRIPE_API_KEY is None:
     raise Exception("Stripe API Key is not set")
@@ -174,17 +179,37 @@ def create_fc_session_api(
         return jsonify({"error": "Request failed"}), 500
 
 
-@stripe_blueprint.route("/api/create_accounts", methods=["POST"])
+@stripe_blueprint.post("/api/create_accounts")
+@stripe_blueprint.input(CreateAccountsIn, arg_name="body")
+@stripe_blueprint.output(CreateAccountsResponse)
+@stripe_blueprint.doc(security=_SECURITY, responses={400: {"description": "Bad request", "schema": ErrorResponse}})
 @jwt_required()
-def create_accounts_api() -> tuple[Response, int]:
-    new_accounts: List[Dict[str, Any]] = request.get_json()
-    if len(new_accounts) == 0:
-        return jsonify("Failed to Create Accounts: No Accounts Submitted"), 400
+def create_accounts_api(body: CreateAccountsIn):
+    """Subscribe to accounts linked through Stripe and save them.
+
+    Subscribing is what makes Stripe sync an account's transactions, so an account is only saved once its
+    subscription succeeds; one that fails is reported back so the user can link it again.
+    """
+    if not body.account_ids:
+        abort(400, message="No accounts submitted")
+
+    linked_accounts = []
+    failed_account_ids = []
+    for account_id in body.account_ids:
+        try:
+            linked_accounts.append(
+                stripe.financial_connections.Account.subscribe(account_id, features=["transactions", "inferred_balances"])
+            )
+        except stripe.StripeError as e:
+            logger.error(f"Error subscribing to account {account_id}: {e}")
+            failed_account_ids.append(account_id)
 
     with SessionLocal.begin() as db:
-        bulk_upsert_bank_accounts(db, new_accounts)
+        bulk_upsert_bank_accounts(db, linked_accounts)
 
-    return jsonify({"data": new_accounts}), 201
+    return CreateAccountsResponse(
+        data={"linked_account_ids": [a["id"] for a in linked_accounts], "failed_account_ids": failed_account_ids}
+    )
 
 
 @stripe_blueprint.route("/api/get_accounts/<session_id>")
@@ -238,22 +263,6 @@ def get_accounts_and_balances_api() -> tuple[Response, int]:
         }
 
     return jsonify(accounts_and_balances), 200
-
-
-@stripe_blueprint.route("/api/subscribe_to_account", methods=["POST"])
-@jwt_required()
-def subscribe_to_account_api() -> tuple[Response, int]:
-    try:
-        account_id: str = request.json.get("account_id")
-        if not account_id:
-            return jsonify({"error": "account_id is required"}), 400
-
-        response = stripe.financial_connections.Account.subscribe(account_id, features=["transactions", "inferred_balances"])
-        refresh_status: str = response.get("transaction_refresh", {}).get("status", "unknown")
-        return jsonify(str(refresh_status)), 200
-    except Exception as e:
-        logger.error(f"Error subscribing to account: {e}")
-        return jsonify({"error": "Request failed"}), 500
 
 
 def refresh_account(account_id: str) -> None:

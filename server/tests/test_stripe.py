@@ -220,39 +220,55 @@ class TestStripeAPI:
             assert response.status_code == 200
             mock_create.assert_called_once()
 
-    def test_create_accounts_stores_bank_accounts(self, test_client, jwt_token, flask_app):
-        """Creating accounts stores bank account data"""
+    def test_create_accounts_subscribes_and_stores_linked_accounts(self, test_client, jwt_token, flask_app, mocker):
+        """Linked accounts are subscribed for transaction syncing and saved with the data Stripe returns"""
+        account = {"id": "fca_test123", "institution_name": "Test Bank", "display_name": "Checking", "last4": "1234"}
+        mock_subscribe = mocker.patch("resources.stripe.stripe.financial_connections.Account.subscribe", return_value=account)
+
+        response = test_client.post(
+            "/api/create_accounts",
+            headers={"Authorization": "Bearer " + jwt_token},
+            json={"account_ids": ["fca_test123"]},
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()["data"] == {"linked_account_ids": ["fca_test123"], "failed_account_ids": []}
+        mock_subscribe.assert_called_once_with("fca_test123", features=["transactions", "inferred_balances"])
         with flask_app.app_context():
-            test_accounts = [
-                {
-                    "id": "fca_test123",
-                    "institution_name": "Test Bank",
-                    "display_name": "Checking Account",
-                    "last4": "1234",
-                }
-            ]
+            assert [a["id"] for a in get_all_bank_accounts(None)] == ["fca_test123"]
 
-            response = test_client.post(
-                "/api/create_accounts",
-                headers={"Authorization": "Bearer " + jwt_token},
-                json=test_accounts,
-            )
+    def test_account_that_fails_to_subscribe_is_reported_and_not_stored(self, test_client, jwt_token, flask_app, mocker):
+        """An account Stripe will not subscribe to is reported as failed while the others are still linked"""
+        linked = {"id": "fca_ok", "institution_name": "Test Bank", "display_name": "Checking", "last4": "1234"}
 
-            assert response.status_code == 201
-            data = response.get_json()
-            assert "data" in data
-            assert len(data["data"]) == 1
+        def subscribe(account_id, features):
+            if account_id == "fca_bad":
+                raise stripe.InvalidRequestError("No such account", param=None)
+            return linked
+
+        mocker.patch("resources.stripe.stripe.financial_connections.Account.subscribe", side_effect=subscribe)
+
+        response = test_client.post(
+            "/api/create_accounts",
+            headers={"Authorization": "Bearer " + jwt_token},
+            json={"account_ids": ["fca_bad", "fca_ok"]},
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()["data"] == {"linked_account_ids": ["fca_ok"], "failed_account_ids": ["fca_bad"]}
+        with flask_app.app_context():
+            assert [a["id"] for a in get_all_bank_accounts(None)] == ["fca_ok"]
 
     def test_empty_accounts_list_returns_400(self, test_client, jwt_token):
         """Empty accounts list returns 400 error"""
         response = test_client.post(
             "/api/create_accounts",
             headers={"Authorization": "Bearer " + jwt_token},
-            json=[],
+            json={"account_ids": []},
         )
 
         assert response.status_code == 400
-        assert "No Accounts Submitted" in response.get_data(as_text=True)
+        assert response.get_json() == {"error": "No accounts submitted"}
 
     def test_accounts_endpoint_returns_404(self, test_client, jwt_token, flask_app, mocker):
         """Accounts endpoint returns 404 (not implemented)"""
@@ -318,28 +334,6 @@ class TestStripeAPI:
             assert account_data["balance"] == 100.0
             assert account_data["currency"] == "usd"
             assert account_data["name"] == "Test Bank Checking Account 1234"
-
-    def test_subscribe_to_account_enables_transaction_syncing(self, test_client, jwt_token, flask_app, mocker):
-        """Subscribing to account enables automatic transaction syncing"""
-        mocker.patch("resources.stripe.STRIPE_API_KEY", "test_api_key")
-        mocker.patch("resources.stripe.STRIPE_CUSTOMER_ID", "test_customer_id")
-
-        with flask_app.app_context():
-            mock_subscribe = mocker.patch("resources.stripe.stripe.financial_connections.Account.subscribe")
-
-            # Mock successful response
-            mock_response = mocker.MagicMock()
-            mock_response.get.return_value = {"status": "succeeded"}
-            mock_subscribe.return_value = mock_response
-
-            response = test_client.post(
-                "/api/subscribe_to_account",
-                headers={"Authorization": "Bearer " + jwt_token},
-                json={"account_id": "fca_test123"},
-            )
-
-            assert response.status_code == 200
-            assert response.get_data(as_text=True).strip() == '"succeeded"'
 
     def test_refresh_account_updates_account_data(self, flask_app, jwt_token, mocker):
         """Refreshing account updates stored account data"""
