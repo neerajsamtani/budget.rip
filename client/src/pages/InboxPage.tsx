@@ -156,6 +156,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
         return [...(suggested ? [suggested] : []), ...ranked.filter(option => option !== suggested)].slice(0, 5);
     }, [categories, recentEvents, suggestion?.category_id]);
     const otherCategories = categories.filter(option => !quickCategories.includes(option));
+    const otherSelected = otherCategories.some(option => option.id === categoryId);
 
     const merchant = lineItem.source === "stripe_api" ? lineItem.responsible_party : "";
     const canMakeRule = !!merchant && suggestion?.source !== "event_hint";
@@ -224,7 +225,8 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                 void file();
             }}
         >
-            <div className={cn("min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain", mobile ? "px-4 py-5" : "px-8 py-6")}>
+            {/* relative: Radix checkboxes render an absolutely positioned hidden input, which would otherwise escape this scroll area and make the whole page scroll */}
+            <div className={cn("relative min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain", mobile ? "px-4 py-5" : "px-8 py-6")}>
                 {mobile ? (
                     <div className="flex flex-col items-center gap-1 text-center">
                         <h1 className="text-lg font-semibold text-foreground">{title}</h1>
@@ -274,12 +276,24 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                                 {option.name}
                             </button>
                         ))}
-                        <Select value={otherCategories.some(option => option.id === categoryId) ? categoryId : ""} onValueChange={setCategoryId}>
-                            <SelectTrigger aria-label="Other categories" className={cn("w-auto shrink-0 rounded-full px-3.5 text-sm", mobile ? "data-[size=default]:h-10" : "data-[size=default]:h-[34px]")}>
+                        <Select value={otherSelected ? categoryId : ""} onValueChange={setCategoryId}>
+                            <SelectTrigger
+                                aria-label="Other categories"
+                                className={cn(
+                                    "w-auto shrink-0 rounded-full px-3.5 text-sm",
+                                    mobile ? "data-[size=default]:h-10" : "data-[size=default]:h-[34px]",
+                                    otherSelected && "border-foreground bg-foreground text-white [&_svg:not([class*='text-'])]:text-white"
+                                )}
+                            >
                                 <SelectValue placeholder="More…" />
                             </SelectTrigger>
                             <SelectContent className="bg-white">
-                                {otherCategories.map(option => <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>)}
+                                {otherCategories.map(option => (
+                                    <SelectItem key={option.id} value={option.id}>
+                                        <span className="h-2 w-2 rounded-full" style={{ background: categoryColor(option.name) }} />
+                                        {option.name}
+                                    </SelectItem>
+                                ))}
                             </SelectContent>
                         </Select>
                     </div>
@@ -501,7 +515,7 @@ export default function InboxPage() {
 
     if (isDesktop) {
         return (
-            <div className="flex h-screen">
+            <div className="flex h-dvh">
                 <div className="w-[22rem] shrink-0 overflow-y-auto border-r">
                     {header}
                     {list}
