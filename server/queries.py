@@ -304,16 +304,16 @@ def get_event_by_id(id: str) -> Optional[Dict[str, Any]]:
         return serialize_event(event) if event else None
 
 
-def get_transactions(source: str, filters: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Get raw transactions from PostgreSQL by source (venmo_api, splitwise_api, stripe_api, manual)"""
+def get_transactions(source: str, source_ids: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+    """Get raw transactions from PostgreSQL by source (venmo_api, splitwise_api, stripe_api, manual), optionally only some"""
     from models.database import SessionLocal
     from models.sql_models import Transaction
 
     with SessionLocal.begin() as db:
         query = db.query(Transaction).filter(Transaction.source == source)
 
-        if filters:
-            pass
+        if source_ids is not None:
+            query = query.filter(Transaction.source_id.in_(source_ids))
 
         query = query.order_by(Transaction.transaction_date.desc())
         transactions = query.all()

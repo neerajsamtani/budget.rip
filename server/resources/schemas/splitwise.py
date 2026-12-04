@@ -37,6 +37,8 @@ class SplitwiseExpenseCreateIn(BaseModel):
 class SplitwiseExpenseOut(BaseModel):
     id: int | None = None
     description: str | None = None
+    # The expense's line item once imported, so the client can link it to the charge it splits
+    line_item_id: str | None = None
 
 
 class SplitwiseExpenseCreateResponse(BaseModel):

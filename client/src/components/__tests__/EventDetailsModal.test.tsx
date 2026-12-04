@@ -196,9 +196,7 @@ describe('EventDetailsModal', () => {
             );
 
             expect(screen.getByText('Date')).toBeInTheDocument();
-            expect(screen.getByText('Payment Method')).toBeInTheDocument();
-            expect(screen.getByText('Description')).toBeInTheDocument();
-            expect(screen.getByText('Name')).toBeInTheDocument();
+            expect(screen.getByText('Transaction')).toBeInTheDocument();
             expect(screen.getByText('Amount')).toBeInTheDocument();
         });
 
@@ -505,9 +503,7 @@ describe('EventDetailsModal', () => {
 
             expect(screen.getByRole('table')).toBeInTheDocument();
             expect(screen.getByRole('columnheader', { name: 'Date' })).toBeInTheDocument();
-            expect(screen.getByRole('columnheader', { name: 'Payment Method' })).toBeInTheDocument();
-            expect(screen.getByRole('columnheader', { name: 'Description' })).toBeInTheDocument();
-            expect(screen.getByRole('columnheader', { name: 'Name' })).toBeInTheDocument();
+            expect(screen.getByRole('columnheader', { name: 'Transaction' })).toBeInTheDocument();
             expect(screen.getByRole('columnheader', { name: 'Amount' })).toBeInTheDocument();
         });
     });

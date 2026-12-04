@@ -95,10 +95,14 @@ def seed() -> None:
             )
         )
 
+    # Transactions with the same event on the same day, like a dinner and a friend's payback for it, are one event
+    events: dict[tuple, list[str]] = {}
     for line_item_id, date, source_id in reviewed:
         name, category = data.REVIEWED_EVENTS[source_id]
+        events.setdefault((name, category, date), []).append(line_item_id)
+    for (name, category, date), line_item_ids in events.items():
         upsert_event(
-            {"name": name, "category": category, "date": date.timestamp(), "line_items": [line_item_id]},
+            {"name": name, "category": category, "date": date.timestamp(), "line_items": line_item_ids},
             SANDBOX_USER_ID,
         )
 

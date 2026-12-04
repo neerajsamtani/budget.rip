@@ -10,7 +10,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         // Primary Nordic Blue button
-        default: "bg-primary text-white hover:bg-primary-dark focus-visible:ring-primary",
+        // Deep Nordic Blue keeps white text above 4.5:1; the lighter Nordic Blue only reaches 3.9:1
+        default: "bg-primary-dark text-white hover:bg-[#2F4877] focus-visible:ring-primary",
 
         // Secondary Nordic button
         secondary: "bg-transparent text-primary border border-primary hover:bg-primary-light focus-visible:ring-primary",

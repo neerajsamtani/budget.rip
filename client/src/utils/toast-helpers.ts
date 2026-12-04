@@ -22,9 +22,11 @@ export const showErrorToast = (error: Error | unknown, title = "Error") => {
   });
 };
 
-export const showSuccessToast = (description: string, title = "Success") => {
+export const showSuccessToast = (description: string, title = "Success", action?: { label: string; onClick: () => void }) => {
   toast.success(title, {
     description,
-    duration: TOAST_DURATION,
+    action,
+    // Leave time to read the description and decide on the action
+    duration: action ? TOAST_DURATION * 3 : TOAST_DURATION,
   });
 };

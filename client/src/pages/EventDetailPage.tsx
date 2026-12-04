@@ -13,7 +13,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Body, H1 } from "@/components/ui/typography";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
@@ -27,6 +26,7 @@ import { useIsMobile } from "../components/ui/responsive-dialog";
 import { LineItemInterface } from "../contexts/LineItemsContext";
 import { useCategories, useDeleteEvent, useEvent, useEventLineItems, useLineItems, useTags, useUpdateEvent } from "../hooks/useApi";
 import { calculateEventTotal } from "../utils/eventHelpers";
+import { Money } from "../components/Money";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
 import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
 import { Tag } from "../components/TagsField";
@@ -73,7 +73,6 @@ function LinkedLineItems({ lineItems, isLoading, error, returnTo }: { lineItems:
                         showCheckBox={false}
                         isChecked={false}
                         handleToggle={() => { }}
-                        amountStatus={lineItem.amount < 0 ? "success" : "warning"}
                         detailPath={detailPath(lineItem.id)}
                     />
                 ))}
@@ -83,9 +82,7 @@ function LinkedLineItems({ lineItems, isLoading, error, returnTo }: { lineItems:
                     <TableHeader>
                         <TableRow>
                             <TableHead>Date</TableHead>
-                            <TableHead>Payment Method</TableHead>
-                            <TableHead>Description</TableHead>
-                            <TableHead>Party</TableHead>
+                            <TableHead>Transaction</TableHead>
                             <TableHead className="text-right">Amount</TableHead>
                             <TableHead className="w-12 text-right">Actions</TableHead>
                         </TableRow>
@@ -106,7 +103,8 @@ export default function EventDetailPage() {
     const location = useLocation();
     const navigate = useNavigate();
     const isMobile = useIsMobile();
-    const listPath = `/events${location.search}`;
+    // Spending links here with its period in the query string, so Back returns to the same month or year
+    const listPath = `/${location.search}`;
 
     const { data: event, isLoading: isLoadingEvent, error: eventError } = useEvent(eventId);
     const { data: lineItemsForEvent = [], isLoading: isLoadingLineItemsForEvent, error: lineItemsError } = useEventLineItems(eventId);
@@ -159,7 +157,6 @@ export default function EventDetailPage() {
         label: `${lineItem.description} - ${DateFormatter.format(lineItem.date * 1000)} (${CurrencyFormatter.format(Math.abs(lineItem.amount))})`,
     }));
 
-    const amountStatus = event && event.amount > 0 ? "warning" : "success";
     const total = useMemo(
         () => calculateEventTotal(isEditing ? currentLineItems : lineItemsForEvent, isDuplicateTransaction),
         [currentLineItems, lineItemsForEvent, isDuplicateTransaction, isEditing]
@@ -237,7 +234,7 @@ export default function EventDetailPage() {
                     <Button asChild variant="ghost" size="sm">
                         <Link to={listPath}>
                             <ArrowLeft className="h-4 w-4" />
-                            Events
+                            Spending
                         </Link>
                     </Button>
                     <div className="rounded-xl border bg-white p-6">
@@ -255,7 +252,7 @@ export default function EventDetailPage() {
                 <Button asChild variant="ghost" size="sm">
                     <Link to={listPath}>
                         <ArrowLeft className="h-4 w-4" />
-                        Events
+                        Spending
                     </Link>
                 </Button>
 
@@ -263,10 +260,10 @@ export default function EventDetailPage() {
                     <div className="min-w-0 space-y-3">
                         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
                             <H1 className="min-w-0 w-full break-words text-[30px] tracking-normal sm:w-auto">{event.name}</H1>
-                            <StatusBadge status={amountStatus}>{CurrencyFormatter.format(Math.abs(event.amount))}</StatusBadge>
+                            <Money amount={event.amount} className="text-2xl font-semibold text-foreground" />
                             <Badge className="max-w-full truncate bg-muted text-foreground border hover:bg-muted">{event.category}</Badge>
                             {event.tags?.map(tag => (
-                                <Badge key={tag} className="max-w-full truncate bg-primary text-white px-2 py-1">{tag}</Badge>
+                                <Badge key={tag} className="max-w-full truncate bg-primary-dark text-white px-2 py-1">{tag}</Badge>
                             ))}
                         </div>
                     </div>

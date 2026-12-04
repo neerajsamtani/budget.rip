@@ -255,45 +255,15 @@ interface CreateEventData {
 export function useCreateEvent(): UseMutationResult<unknown, Error, CreateEventData> {
   const queryClient = useQueryClient();
 
-  interface CreateEventMutationContext {
-    optimisticRemovals: Array<[
-      readonly unknown[],
-      LineItemInterface[] | undefined,
-      LineItemInterface[],
-    ]>;
-  }
-
   return useMutation({
     mutationFn: async (eventData: CreateEventData) => {
       const response = await axiosInstance.post('api/events', eventData);
       return response.data;
     },
-    onMutate: async (eventData) => {
-      await queryClient.cancelQueries({ queryKey: ['lineItems'] });
-      const previousLineItems = queryClient.getQueriesData<LineItemInterface[]>({ queryKey: ['lineItems'] });
-      const reviewedIds = new Set(eventData.line_items);
-      const optimisticRemovals = previousLineItems.map(([queryKey, data]) => [
-        queryKey,
-        data,
-        data?.filter((lineItem) => reviewedIds.has(lineItem.id)) ?? [],
-      ] as [readonly unknown[], LineItemInterface[] | undefined, LineItemInterface[]]);
-
-      queryClient.setQueriesData<LineItemInterface[]>({ queryKey: ['lineItems'] }, (old) =>
-        old?.filter((lineItem) => !reviewedIds.has(lineItem.id))
-      );
-
-      return { optimisticRemovals } satisfies CreateEventMutationContext;
-    },
-    onError: (_error, _eventData, context: CreateEventMutationContext | undefined) => {
-      context?.optimisticRemovals.forEach(([queryKey, previousData, removedLineItems]) => {
-        queryClient.setQueryData<LineItemInterface[]>(queryKey, (currentData) => {
-          if (currentData === undefined) return previousData;
-
-          const currentIds = new Set(currentData.map((lineItem) => lineItem.id));
-          return [...currentData, ...removedLineItems.filter((lineItem) => !currentIds.has(lineItem.id))];
-        });
-      });
-    },
+    // The line items stay listed until the event is created: the Inbox removes them itself on success, and removing
+    // them early would switch the form away from them and lose what was entered if creation fails. A refetch started
+    // earlier (say, by creating a Splitwise expense) is cancelled so it can't bring them back once filed.
+    onMutate: () => queryClient.cancelQueries({ queryKey: ['lineItems'] }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['events'], refetchType: 'none' });
       queryClient.invalidateQueries({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
@@ -388,20 +358,20 @@ export function useUpdateLineItem(): UseMutationResult<LineItemInterface, Error,
 
 export type CreateSplitwiseExpenseData = components['schemas']['SplitwiseExpenseCreateIn'];
 
-export function useCreateSplitwiseExpense(): UseMutationResult<unknown, Error, CreateSplitwiseExpenseData> {
+export type SplitwiseExpense = components['schemas']['SplitwiseExpenseCreateResponse.SplitwiseExpenseOut'];
+
+export function useCreateSplitwiseExpense(): UseMutationResult<SplitwiseExpense, Error, CreateSplitwiseExpenseData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (expenseData: CreateSplitwiseExpenseData) => {
       const response = await axiosInstance.post('api/splitwise/expenses', expenseData);
-      return response.data;
+      return response.data.data as SplitwiseExpense;
     },
     onSuccess: () => {
+      // The server imports the new expense before responding, so its line item is already there to fetch
       queryClient.invalidateQueries({ queryKey: ['connectedAccounts'] });
-      void axiosInstance
-        .post('api/refresh/account', { accountId: 'splitwise', source: 'splitwise' })
-        .then(() => queryClient.invalidateQueries({ queryKey: ['lineItems'] }))
-        .catch((error) => console.error('Failed to refresh Splitwise after expense creation', error));
+      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
     },
   });
 }

@@ -5,6 +5,7 @@ Each fake implements only the calls the app makes, so the real refresh and norma
 
 import json
 import re
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
@@ -53,17 +54,48 @@ class _SplitwiseUser:
 
 
 class FakeSplitwiseClient:
+    FRIENDS = {2: "Priya", 3: "Marcus", 4: "Alex", 5: "Jordan", 6: "Sam"}
+
     def getCurrentUser(self):
         return _SplitwiseUser(1, USER_FIRST_NAME, "Sandbox")
 
     def getFriends(self):
-        return [_SplitwiseUser(2, "Priya", "Sandbox"), _SplitwiseUser(3, "Marcus", "Sandbox")]
+        return [_SplitwiseUser(user_id, name, "Sandbox") for user_id, name in self.FRIENDS.items()]
 
     def getExpenses(self, limit, offset, dated_after):
         return _namespace(data.SPLITWISE_EXPENSES[offset : offset + limit])
 
     def createExpense(self, expense):
-        return SimpleNamespace(getId=lambda: 999_999), None
+        """Store the expense like Splitwise would, so the next getExpenses returns it."""
+        expense_id = 950_000 + len(data.SPLITWISE_EXPENSES)
+        date = expense.getDate() or datetime.now(UTC).strftime("%Y-%m-%d")
+        record = {
+            "id": expense_id,
+            "deleted_at": None,
+            "date": date if "T" in date else f"{date}T17:00:00Z",
+            "description": expense.getDescription(),
+            "cost": expense.getCost(),
+            "currency_code": expense.getCurrencyCode(),
+            "users": [
+                {
+                    "first_name": USER_FIRST_NAME if user.getId() == 1 else self.FRIENDS[user.getId()],
+                    "net_balance": f"{float(user.getPaidShare()) - float(user.getOwedShare()):.2f}",
+                }
+                for user in expense.getUsers()
+            ],
+        }
+        data.SPLITWISE_EXPENSES.append(record)
+        return _SplitwiseExpense(**vars(_namespace(record))), None
+
+
+class _SplitwiseExpense(SimpleNamespace):
+    """The created expense Splitwise returns: the same fields getExpenses has, plus the SDK's getters."""
+
+    def getId(self):
+        return self.id
+
+    def getDescription(self):
+        return self.description
 
 
 class FakeStripeHTTPClient(stripe.HTTPClient):

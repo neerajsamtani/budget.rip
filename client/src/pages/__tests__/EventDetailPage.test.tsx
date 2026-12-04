@@ -58,14 +58,14 @@ function LocationProbe() {
     return <div data-testid="location">{location.pathname}{location.search}</div>;
 }
 
-function renderEventDetail(initialEntry = '/events/event-1?month=January&category=Dining') {
+function renderEventDetail(initialEntry = '/events/event-1?month=2024-01') {
     const queryClient = createTestQueryClient();
     return render(
         <QueryClientProvider client={queryClient}>
             <MemoryRouter initialEntries={[initialEntry]}>
                 <Routes>
                     <Route path="/events/:eventId" element={<><EventDetailPage /><LocationProbe /></>} />
-                    <Route path="/events" element={<><div>Events List</div><LocationProbe /></>} />
+                    <Route path="/" element={<><div>Spending</div><LocationProbe /></>} />
                 </Routes>
             </MemoryRouter>
         </QueryClientProvider>
@@ -136,7 +136,7 @@ describe('EventDetailPage', () => {
         renderEventDetail();
 
         await waitFor(() => expect(screen.getByRole('heading', { name: 'Event not found' })).toBeInTheDocument());
-        expect(screen.getByRole('link', { name: /Events/ })).toHaveAttribute('href', '/events?month=January&category=Dining');
+        expect(screen.getByRole('link', { name: /Spending/ })).toHaveAttribute('href', '/?month=2024-01');
     });
 
     it('saves edits and stays on the detail route', async () => {
@@ -156,7 +156,7 @@ describe('EventDetailPage', () => {
                 tags: ['friends'],
             }));
         });
-        expect(screen.getByTestId('location')).toHaveTextContent('/events/event-1?month=January&category=Dining');
+        expect(screen.getByTestId('location')).toHaveTextContent('/events/event-1?month=2024-01');
     });
 
     it('requires confirmation before deleting the event and navigates back to the filtered list', async () => {
@@ -172,15 +172,15 @@ describe('EventDetailPage', () => {
         await userEvent.click(within(dialog).getByRole('button', { name: 'Delete event' }));
 
         await waitFor(() => expect(mockAxiosInstance.delete).toHaveBeenCalledWith('api/events/event-1'));
-        expect(screen.getByText('Events List')).toBeInTheDocument();
-        expect(screen.getByTestId('location')).toHaveTextContent('/events?month=January&category=Dining');
+        expect(screen.getByText('Spending')).toBeInTheDocument();
+        expect(screen.getByTestId('location')).toHaveTextContent('/?month=2024-01');
     });
 
     it('preserves list filters in the back link', async () => {
-        renderEventDetail('/events/event-1?year=2024&tag=friends');
+        renderEventDetail('/events/event-1?year=2024');
 
-        await waitFor(() => expect(screen.getByRole('link', { name: /Events/ })).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole('link', { name: /Spending/ })).toBeInTheDocument());
 
-        expect(screen.getByRole('link', { name: /Events/ })).toHaveAttribute('href', '/events?year=2024&tag=friends');
+        expect(screen.getByRole('link', { name: /Spending/ })).toHaveAttribute('href', '/?year=2024');
     });
 });

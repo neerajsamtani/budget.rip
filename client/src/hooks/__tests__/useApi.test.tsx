@@ -51,8 +51,7 @@ const createTestQueryClient = () => new QueryClient({
     },
 });
 
-const createWrapper = () => {
-    const queryClient = createTestQueryClient();
+const createWrapper = (queryClient = createTestQueryClient()) => {
     return ({ children }: { children: React.ReactNode }) => (
         <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
@@ -391,48 +390,22 @@ describe('useApi hooks', () => {
             ).rejects.toThrow('Create failed');
         });
 
-        it('rolls back only each submission\'s optimistic records when requests overlap', async () => {
-            let rejectFirst!: (error: Error) => void;
-            let rejectSecond!: (error: Error) => void;
-            const firstRequest = new Promise((_resolve, reject) => { rejectFirst = reject; });
-            const secondRequest = new Promise((_resolve, reject) => { rejectSecond = reject; });
-            mockPost.mockReturnValueOnce(firstRequest).mockReturnValueOnce(secondRequest);
-
+        it('a failed create leaves the line items listed where they were', async () => {
+            mockPost.mockRejectedValue(new Error('Create failed'));
             const queryClient = createTestQueryClient();
             const lineItemsQueryKey = queryKeys.lineItems({ onlyLineItemsToReview: true });
             queryClient.setQueryDefaults(['lineItems'], { gcTime: 60_000 });
-            queryClient.setQueryData(lineItemsQueryKey, [
-                { id: 'line-1' },
-                { id: 'line-2' },
-                { id: 'line-3' },
-            ]);
+            queryClient.setQueryData(lineItemsQueryKey, [{ id: 'line-1' }, { id: 'line-2' }, { id: 'line-3' }]);
             const wrapper = ({ children }: { children: React.ReactNode }) => (
                 <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
             );
             const { result } = renderHook(() => useCreateEvent(), { wrapper });
 
-            let firstMutation!: Promise<unknown>;
-            let secondMutation!: Promise<unknown>;
             await act(async () => {
-                firstMutation = result.current.mutateAsync({ name: 'First', category: 'Dining', line_items: ['line-1'] });
-                await Promise.resolve();
-                secondMutation = result.current.mutateAsync({ name: 'Second', category: 'Dining', line_items: ['line-2'] });
-                await Promise.resolve();
+                await expect(result.current.mutateAsync({ name: 'Dinner', category: 'Dining', line_items: ['line-1'] })).rejects.toThrow('Create failed');
             });
 
-            await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
-
-            await act(async () => {
-                rejectFirst(new Error('First failed'));
-                await expect(firstMutation).rejects.toThrow('First failed');
-            });
-            expect(queryClient.getQueryData<Array<{ id: string }>>(lineItemsQueryKey)?.map(lineItem => lineItem.id).sort()).toEqual(['line-1', 'line-3']);
-
-            await act(async () => {
-                rejectSecond(new Error('Second failed'));
-                await expect(secondMutation).rejects.toThrow('Second failed');
-            });
-            expect(queryClient.getQueryData<Array<{ id: string }>>(lineItemsQueryKey)?.map(lineItem => lineItem.id).sort()).toEqual(['line-1', 'line-2', 'line-3']);
+            expect(queryClient.getQueryData<Array<{ id: string }>>(lineItemsQueryKey)?.map(lineItem => lineItem.id)).toEqual(['line-1', 'line-2', 'line-3']);
         });
     });
 
@@ -524,23 +497,18 @@ describe('useApi hooks', () => {
     });
 
     describe('useCreateSplitwiseExpense', () => {
-        it('creates a Splitwise expense and starts refreshing Splitwise data', async () => {
-            let finishRefresh: () => void = () => {};
-            mockPost.mockImplementation((url: string) => {
-                if (url === 'api/refresh/account') {
-                    return new Promise((resolve) => {
-                        finishRefresh = () => resolve({ data: { message: 'success' } });
-                    });
-                }
-                return Promise.resolve({ data: { id: 'splitwise_123' } });
-            });
+        it('creating a Splitwise expense returns its imported line item and refetches line items', async () => {
+            mockPost.mockResolvedValue({ data: { data: { id: 42, description: 'Dinner', line_item_id: 'li_42' } } });
+            const queryClient = createTestQueryClient();
+            const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
 
             const { result } = renderHook(() => useCreateSplitwiseExpense(), {
-                wrapper: createWrapper(),
+                wrapper: createWrapper(queryClient),
             });
 
+            let expense;
             await act(async () => {
-                await result.current.mutateAsync({
+                expense = await result.current.mutateAsync({
                     description: 'Dinner',
                     amount: 42,
                     friend_ids: [123],
@@ -551,20 +519,9 @@ describe('useApi hooks', () => {
                 });
             });
 
-            expect(mockPost).toHaveBeenCalledWith('api/splitwise/expenses', {
-                description: 'Dinner',
-                amount: 42,
-                friend_ids: [123],
-                split_method: 'equal',
-                owed_shares: null,
-                date: '2024-01-15',
-                currency_code: 'USD',
-            });
-            expect(mockPost).toHaveBeenCalledWith('api/refresh/account', {
-                accountId: 'splitwise',
-                source: 'splitwise',
-            });
-            finishRefresh();
+            expect(expense).toEqual({ id: 42, description: 'Dinner', line_item_id: 'li_42' });
+            expect(mockPost).toHaveBeenCalledTimes(1);
+            expect(invalidate).toHaveBeenCalledWith({ queryKey: ['lineItems'] });
         });
     });
 

@@ -12,6 +12,8 @@ from clients import splitwise_client
 from constants import LIMIT, MOVING_DATE, PARTIES_TO_IGNORE, USER_FIRST_NAME
 from helpers import flip_amount, format_money, iso_8601_to_posix
 from models.database import SessionLocal
+from models.sql_models import LineItem as LineItemRecord
+from models.sql_models import Transaction
 from queries import get_transactions
 from resources.line_item import LineItem
 from resources.schemas.splitwise import (
@@ -102,16 +104,38 @@ def create_splitwise_expense_api(body: SplitwiseExpenseCreateIn):
         logger.warning(f"Splitwise expense creation failed: {errors.getErrors()}")
         abort(400, message="Failed to create Splitwise expense", detail=errors.getErrors())
 
-    # TODO: Consider a targeted refresh/import path so created Splitwise expenses can appear immediately without
-    # making this endpoint responsible for the broader refresh flow.
-
+    expense_id = created_expense.getId() if created_expense else None
     return SplitwiseExpenseCreateResponse(
         message="Created Splitwise Expense",
         data={
-            "id": created_expense.getId() if created_expense else None,
+            "id": expense_id,
             "description": created_expense.getDescription() if created_expense else body.description,
+            "line_item_id": import_created_expense(created_expense) if expense_id else None,
         },
     )
+
+
+def import_created_expense(expense: Any) -> str | None:
+    """Import the new expense now so its line item can be linked to the charge it splits.
+
+    Only this expense is imported: a full refresh pages through all of Splitwise and would hold up the request.
+    The expense already exists in Splitwise, so a failed import is logged rather than failing the request;
+    the next refresh picks it up.
+    """
+    try:
+        with SessionLocal.begin() as db:
+            bulk_upsert_transactions(db, [expense], source="splitwise_api")
+        splitwise_to_line_items(source_ids=[str(expense.id)])
+        with SessionLocal() as db:
+            return (
+                db.query(LineItemRecord.id)
+                .join(Transaction, LineItemRecord.transaction_id == Transaction.id)
+                .filter(Transaction.source == "splitwise_api", Transaction.source_id == str(expense.id))
+                .scalar()
+            )
+    except Exception as e:
+        logger.error(f"Importing Splitwise expense {expense.id} failed: {e}", exc_info=True)
+        return None
 
 
 def list_splitwise_friends(client) -> List[Dict[str, Any]]:
@@ -278,9 +302,9 @@ def refresh_splitwise() -> None:
         logger.info("No new Splitwise expenses to refresh")
 
 
-def splitwise_to_line_items() -> None:
+def splitwise_to_line_items(source_ids: List[str] | None = None) -> None:
     """
-    Convert Splitwise expenses to line items with optimized database operations.
+    Convert Splitwise expenses to line items with optimized database operations, or only those in source_ids.
 
     Optimizations:
     1. Use bulk upsert operations instead of individual upserts
@@ -288,7 +312,7 @@ def splitwise_to_line_items() -> None:
     3. Improved logic flow for better performance
     """
     payment_method: str = "Splitwise"
-    splitwise_raw_data: List[Dict[str, Any]] = get_transactions("splitwise_api", None)
+    splitwise_raw_data: List[Dict[str, Any]] = get_transactions("splitwise_api", source_ids)
 
     # Collect all line items for bulk upsert
     all_line_items: List[LineItem] = []

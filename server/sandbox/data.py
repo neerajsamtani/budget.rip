@@ -82,6 +82,18 @@ _STRIPE_SCHEDULE = [
         "Amazon",
         "Shopping",
     ),
+    # Paid on the same days as Alex's Venmo "dinner split", for twice the amount, so a charge and its payback can be matched
+    (
+        "NOPA SAN FRANCISCO",
+        "Nopa",
+        "fca_sandbox_credit",
+        12,
+        6,
+        (6_450, 6_450),
+        ("food_and_drink", "restaurants"),
+        "Dinner with Alex",
+        "Dining",
+    ),
     ("SPOTIFY USA", "Spotify", "fca_sandbox_credit", 30, 5, (1_199, 1_199), None, "Spotify", "Subscription"),
     (
         "PG&E WEB ONLINE PAYMENT",

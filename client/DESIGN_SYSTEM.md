@@ -47,13 +47,18 @@
 - **Neutral Slate**: `#64748B` - Neutral data, comparisons
 - **Progress Purple**: `#7C3AED` - Goals, future projections
 
-**Chart Color Sequence:**
+**Category Colors:**
+Each category keeps one color on every screen and chart: `useCategoryColor()` (`src/lib/category-colors.ts`) assigns them by the category's alphabetical position from `chartColorSequence` (`src/lib/chart-colors.ts`). The sequence alternates warm and cool hues with a single amber, so neighbouring categories stay distinct in a stacked chart:
 1. `#5B82C4` (Nordic Blue)
 2. `#059669` (Success Green)
 3. `#7C3AED` (Progress Purple)
 4. `#D97706` (Warning Amber)
-5. `#64748B` (Neutral Slate)
+5. `#0891B2` (Cyan)
 6. `#DC2626` (Error Red)
+7. `#64748B` (Neutral Slate)
+8. `#65A30D` (Lime), then Pink `#DB2777`, Indigo `#4338CA`, Teal `#0D9488`, Orange `#EA580C`, Sky `#0284C7` and Ochre `#A16207`
+
+Uncategorized data is gray `#9CA3AF`.
 
 ---
 
@@ -150,11 +155,11 @@
 ### Buttons
 
 **Primary Button:**
-- **Background**: Nordic Blue `#5B82C4`
+- **Background**: Deep Nordic Blue `#3D5A96` (white text on Nordic Blue `#5B82C4` is only 3.9:1, below WCAG AA; keep `#5B82C4` for outlines, links and accents)
 - **Text**: White `#FFFFFF`
 - **Padding**: 12px vertical, 24px horizontal
 - **Border Radius**: 8px
-- **Hover**: Deep Nordic Blue `#3D5A96`
+- **Hover**: `#2F4877`, a step darker than Deep Nordic Blue
 - **Animation**: 150ms ease-out background transition
 
 **Secondary Button:**
@@ -198,16 +203,39 @@
 
 ### Navigation
 
-**Top Navigation:**
-- **Background**: White `#FFFFFF` with subtle shadow
-- **Height**: 64px
-- **Logo**: Left-aligned
-- **Menu Items**: Right-aligned, Source Sans Pro, 500 weight
+The app has three destinations: Inbox, Spending and Accounts. Settings, sync and log out sit apart from them.
 
-**Sidebar Navigation:**
-- **Background**: Soft White `#FAFAFA`
-- **Width**: 240px on desktop
-- **Active State**: Nordic Blue background with white text
+**Sidebar (desktop, 1024px and up):**
+- **Background**: Soft White `#FAFAFA`, 1px right border
+- **Width**: 240px, fixed
+- **Active State**: White background, subtle shadow and hairline ring, Charcoal text
+- **Footer**: Sync, Settings and Log out at the bottom
+- **Count Badge**: The Inbox shows its unfiled count in a Deep Nordic Blue pill with white text
+
+**Bottom Tabs (phones and tablets):**
+- **Background**: White, 1px top border, respects the safe-area inset
+- **Items**: Icon above a 12px label; active tab in Nordic Blue
+- **No Top Bar**: Each page's own header carries what it needs, leaving the screen to content. On phones, Sync and Log out live in Settings
+
+### Amounts
+
+Use the `Money` component (`src/components/Money.tsx`) for every amount.
+- **Money out** (positive amounts, most transactions): plain, e.g. `$64.50`
+- **Money in** (negative amounts): a `+` and Success Green text (`text-emerald-700`), e.g. `+$32.25`
+- **Figures**: `tabular-nums`, right-aligned in lists
+- **Net results in words**: Say "Saved $1,935.00" or "Spent $65.00 more than came in" rather than showing a signed number that could be misread
+
+### Choosing and Filtering
+
+**Segmented Control** (`src/components/ui/segmented.tsx`): A few mutually exclusive views side by side, such as Month and Year or By category and By date. A radiogroup; the selected option is Charcoal with white text.
+
+**Chips:** Fully rounded toggles (`aria-pressed`) for quick choices, such as categories when filing (with a dot of the category's color), friends in a split, or "Exclude rent". Selected chips are Charcoal with white text.
+
+**Filters:** Secondary filters stay behind a "Filters" button that toggles a panel below it and shows how many are on, e.g. "Filters (2)". On phones the button can be icon-only. Search stays visible.
+
+**Notices:** Put a notice next to the number or choice it affects, and say what to do about it.
+- **Information** (unfiled transactions leave a period's totals incomplete, a rule suggests a name for linked transactions): `#F4F6FA` box, Charcoal text, Nordic Blue icon, linking or offering the action that resolves it
+- **Warning** (a friend you're about to split with already paid you back): Warning Light `#FFFBEB` box with `text-amber-900`, `role="status"`
 
 ---
 
@@ -304,7 +332,7 @@
 
 ### Don'ts
 - Don't overcrowd interfaces with too many elements
-- Don't use more than 3 colors in a single data visualization
+- Don't introduce colors outside the category colors in a data visualization
 - Don't create interactions without clear feedback
 - Don't sacrifice accessibility for aesthetics
 - Don't use decoration that doesn't serve a functional purpose
