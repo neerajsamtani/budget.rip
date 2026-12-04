@@ -95,6 +95,7 @@ function ExpenseLink({ event, search, showCategory, showYear }: { event: EventIn
 
 function CategoryRow({ category, max, color, note, search, showYear }: { category: CategoryTotal; max: number; color: string; note?: string; search: string; showYear: boolean }) {
     const [open, setOpen] = useState(false);
+    const [sortBy, setSortBy] = useState<"date" | "amount">("date");
     const width = max > 0 ? Math.max(0, category.total) / max * 100 : 0;
 
     return (
@@ -112,9 +113,17 @@ function CategoryRow({ category, max, color, note, search, showYear }: { categor
                 </div>
             </button>
             {open && (
-                <ul className="pb-2 pl-10 pr-12">
-                    {category.events.map(event => <li key={event.id}><ExpenseLink event={event} search={search} showYear={showYear} /></li>)}
-                </ul>
+                <div className="pb-2 pl-10 pr-12">
+                    <div className="flex items-center justify-end gap-2 py-1 text-sm text-muted-foreground">
+                        Sort by
+                        <Segmented label={`Sort ${category.name} by`} value={sortBy} options={[["date", "Date"], ["amount", "Amount"]]} onChange={order => setSortBy(order)} />
+                    </div>
+                    <ul>
+                        {[...category.events]
+                            .sort((a, b) => sortBy === "date" ? b.date - a.date : b.amount - a.amount)
+                            .map(event => <li key={event.id}><ExpenseLink event={event} search={search} showYear={showYear} /></li>)}
+                    </ul>
+                </div>
             )}
         </li>
     );

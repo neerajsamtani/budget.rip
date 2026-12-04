@@ -120,6 +120,17 @@ describe('SpendingPage', () => {
         expect(links.map(link => link.getAttribute('href'))).toEqual(['/events/e_coffee?month=2024-03', '/events/e_dinner?month=2024-03', '/events/e_rent?month=2024-03']);
     });
 
+    it('an expanded category lists its expenses newest first, or largest first when sorted by amount', async () => {
+        renderAt('/?month=2024-03');
+
+        await userEvent.click(await screen.findByRole('button', { name: /Dining/ }));
+        const expenses = screen.getByRole('region', { name: 'Expenses' });
+        expect(within(expenses).getAllByRole('link').map(link => link.textContent)).toEqual(['CoffeeMar 12$5.00', 'DinnerMar 9$60.00']);
+
+        await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Sort Dining by' })).getByRole('radio', { name: 'Amount' }));
+        expect(within(expenses).getAllByRole('link').map(link => link.textContent)).toEqual(['DinnerMar 9$60.00', 'CoffeeMar 12$5.00']);
+    });
+
     it('unfiled transactions from the period are flagged, and the comparison waits for them', async () => {
         mockUseLineItems.mockReturnValue({
             lineItems: [{ id: 'li_1', date: march(20), amount: 10, description: 'x', responsible_party: '', payment_method: 'Card' }],
