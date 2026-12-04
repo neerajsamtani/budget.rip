@@ -5,7 +5,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
 import { useCategoryColor } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
-import { ChevronDown, ChevronLeft, ChevronRight, Inbox, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ChevronDown, ChevronLeft, ChevronRight, Inbox, SlidersHorizontal } from "lucide-react";
 import { DateTime } from "luxon";
 import React, { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -21,6 +21,7 @@ import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
 const DayFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 type Unit = "month" | "year";
+type SortBy = "date" | "amount";
 
 interface CategoryTotal {
     name: string;
@@ -93,9 +94,10 @@ function ExpenseLink({ event, search, showCategory, showYear }: { event: EventIn
     );
 }
 
-function CategoryRow({ category, max, color, note, search, showYear }: { category: CategoryTotal; max: number; color: string; note?: string; search: string; showYear: boolean }) {
+function CategoryRow({ category, max, color, note, search, showYear, sortBy, onSort }: {
+    category: CategoryTotal; max: number; color: string; note?: string; search: string; showYear: boolean; sortBy: SortBy; onSort: (sortBy: SortBy) => void;
+}) {
     const [open, setOpen] = useState(false);
-    const [sortBy, setSortBy] = useState<"date" | "amount">("date");
     const width = max > 0 ? Math.max(0, category.total) / max * 100 : 0;
 
     return (
@@ -114,9 +116,20 @@ function CategoryRow({ category, max, color, note, search, showYear }: { categor
             </button>
             {open && (
                 <div className="pb-2 pl-10 pr-12">
-                    <div className="flex items-center justify-end gap-2 py-1 text-sm text-muted-foreground">
-                        Sort by
-                        <Segmented label={`Sort ${category.name} by`} value={sortBy} options={[["date", "Date"], ["amount", "Amount"]]} onChange={order => setSortBy(order)} />
+                    {/* Column headings over the dates and amounts below, so each sits above what it sorts */}
+                    <div role="group" aria-label={`Sort ${category.name}`} className="flex justify-end gap-3 text-xs text-muted-foreground">
+                        {([["date", "Date", ""], ["amount", "Amount", "w-20"]] as const).map(([option, text, width]) => (
+                            <button
+                                key={option}
+                                type="button"
+                                aria-pressed={sortBy === option}
+                                onClick={() => onSort(option)}
+                                className={cn("flex items-center justify-end gap-1 py-1", width, sortBy === option ? "font-medium text-foreground" : "hover:text-foreground")}
+                            >
+                                {sortBy === option && <ArrowDown className="h-3 w-3" />}
+                                {text}
+                            </button>
+                        ))}
                     </div>
                     <ul>
                         {[...category.events]
@@ -142,6 +155,8 @@ export default function SpendingPage() {
     const periodName = unit === "year" ? start.toFormat("yyyy") : start.toFormat("LLLL");
 
     const [listMode, setListMode] = useState<"category" | "date">("category");
+    // One order for every category, so opening another doesn't bring back the default
+    const [sortBy, setSortBy] = useState<SortBy>("date");
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [tag, setTag] = useState("");
     // Null means every spending category, so new categories are included until the user narrows the list
@@ -305,6 +320,8 @@ export default function SpendingPage() {
                                 note={unit === "year" ? `${CurrencyFormatter.format(category.total / monthsCounted)} a month` : undefined}
                                 search={linkSearch}
                                 showYear={unit === "year"}
+                                sortBy={sortBy}
+                                onSort={setSortBy}
                             />
                         ))}
                     </ul>

@@ -120,15 +120,23 @@ describe('SpendingPage', () => {
         expect(links.map(link => link.getAttribute('href'))).toEqual(['/events/e_coffee?month=2024-03', '/events/e_dinner?month=2024-03', '/events/e_rent?month=2024-03']);
     });
 
-    it('an expanded category lists its expenses newest first, or largest first when sorted by amount', async () => {
+    it('expanded categories list expenses newest first, and sorting by amount puts the largest first in every category', async () => {
+        const respond = mockAxiosInstance.get.getMockImplementation()!;
+        mockAxiosInstance.get.mockImplementation(async (url: string) => url === 'api/events'
+            ? { data: { data: [...events, { id: 'e_deposit', name: 'Deposit', category: 'Rent', amount: 500, date: march(20), line_items: [] }] } }
+            : respond(url));
         renderAt('/?month=2024-03');
+        const expenses = await screen.findByRole('region', { name: 'Expenses' });
+        const ids = () => within(expenses).getAllByRole('link').map(link => link.getAttribute('href')?.split(/[/?]/)[2]);
 
-        await userEvent.click(await screen.findByRole('button', { name: /Dining/ }));
-        const expenses = screen.getByRole('region', { name: 'Expenses' });
-        expect(within(expenses).getAllByRole('link').map(link => link.textContent)).toEqual(['CoffeeMar 12$5.00', 'DinnerMar 9$60.00']);
+        await userEvent.click(await within(expenses).findByRole('button', { name: /^Rent/ }));
+        await userEvent.click(within(expenses).getByRole('button', { name: /^Dining/ }));
+        expect(ids()).toEqual(['e_deposit', 'e_rent', 'e_coffee', 'e_dinner']);
 
-        await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Sort Dining by' })).getByRole('radio', { name: 'Amount' }));
-        expect(within(expenses).getAllByRole('link').map(link => link.textContent)).toEqual(['DinnerMar 9$60.00', 'CoffeeMar 12$5.00']);
+        await userEvent.click(within(screen.getByRole('group', { name: 'Sort Dining' })).getByRole('button', { name: 'Amount' }));
+
+        expect(ids()).toEqual(['e_rent', 'e_deposit', 'e_dinner', 'e_coffee']);
+        expect(within(screen.getByRole('group', { name: 'Sort Rent' })).getByRole('button', { name: 'Amount' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('unfiled transactions from the period are flagged, and the comparison waits for them', async () => {
