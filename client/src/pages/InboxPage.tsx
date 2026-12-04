@@ -208,12 +208,13 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     );
 
     const canFile = !!category && !!name.trim() && !isPending;
-    // While a split is being set up, its own button files with it, so File would only file the full amount by mistake
+    // While a split is being set up, its own button files with it, so File would only file the full amount by mistake.
+    // Money's green for money in is unreadable on the primary button, so the amount takes the button's text color.
     const fileButton = splitOpen ? (
         <span className={cn("text-sm text-muted-foreground", mobile ? "flex-1 text-center" : "ml-2")}>Finish the split above to file</span>
     ) : (
         <Button type="submit" disabled={!canFile} className={mobile ? "h-12 flex-1 text-base" : "min-w-44"}>
-            {isPending ? <Spinner size="sm" /> : <>File · <Money amount={netAmount} /></>}
+            {isPending ? <Spinner size="sm" /> : <>File · <Money amount={netAmount} className="text-current!" /></>}
         </Button>
     );
 
