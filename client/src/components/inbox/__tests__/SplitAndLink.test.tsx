@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event';
 import React, { useState } from 'react';
-import { LineItemInterface } from '../../../contexts/LineItemsContext';
+import type { LineItemInterface } from "@/hooks/useApi";
 import { mockAxiosInstance, render, screen, waitFor, within } from '../../../utils/test-utils';
 import { SplitAndLink } from '../SplitAndLink';
 

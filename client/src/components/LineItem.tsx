@@ -1,7 +1,7 @@
 import { EyeIcon, UserPenIcon } from "lucide-react";
 import React from "react";
 import { Link } from "react-router-dom";
-import { LineItemInterface } from "../contexts/LineItemsContext";
+import type { LineItemInterface } from "@/hooks/useApi";
 import { DateFormatter } from "../utils/formatters";
 import { Money } from "./Money";
 import { transactionText } from "../utils/stringHelpers";

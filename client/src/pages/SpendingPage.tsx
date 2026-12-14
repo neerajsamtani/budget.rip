@@ -13,8 +13,7 @@ import { NON_SPENDING_CATEGORIES } from "../components/charts/chart-utils";
 import { EventInterface } from "../components/Event";
 import { Money } from "../components/Money";
 import MultiSelectFilter from "../components/MultiSelectFilter";
-import { useLineItems } from "../contexts/LineItemsContext";
-import { useCategories, useEvents, useMonthlyBreakdown } from "../hooks/useApi";
+import { useCategories, useEvents, useMonthlyBreakdown, useUnfiledLineItems } from "../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
 
 // Charts are only drawn for a year, so recharts (most of this page's code) loads only when one is chosen
@@ -129,7 +128,7 @@ export default function SpendingPage() {
     const { data: events = [], isPending } = useEvents(start.toUnixInteger(), end.toUnixInteger());
     const { data: breakdown = {} } = useMonthlyBreakdown();
     const { data: allCategories = [] } = useCategories();
-    const { lineItems } = useLineItems();
+    const { data: unfiledLineItems = [] } = useUnfiledLineItems();
     const categoryColor = useCategoryColor();
     const isCurrent = start.hasSame(DateTime.utc(), unit);
     const periodName = unit === "year" ? start.toFormat("yyyy") : start.toFormat("LLLL");
@@ -147,7 +146,7 @@ export default function SpendingPage() {
     const rentIncluded = spendingCategories.includes("Rent");
     const filterCount = (tag.trim() ? 1 : 0) + (chosenCategories ? 1 : 0);
 
-    const unfiled = lineItems.filter(lineItem => DateTime.fromSeconds(lineItem.date, { zone: "utc" }).hasSame(start, unit)).length;
+    const unfiled = unfiledLineItems.filter(lineItem => DateTime.fromSeconds(lineItem.date, { zone: "utc" }).hasSame(start, unit)).length;
 
     const { categories, total, income, cashFlow, averageMonth, averageBasis, monthsInPeriod, spendingEvents } = useMemo(() => {
         const words = tag.trim().toLowerCase();

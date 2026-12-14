@@ -1,16 +1,17 @@
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { toast } from 'sonner';
-import { LineItemInterface, useLineItems } from '../../contexts/LineItemsContext';
 import { mockAxiosInstance, render, screen, setViewportWidth, waitFor, within } from '../../utils/test-utils';
+import { LineItemInterface, useUnfiledLineItems } from '../../hooks/useApi';
 import InboxPage from '../InboxPage';
 
-const mockDispatch = jest.fn();
-jest.mock('../../contexts/LineItemsContext', () => ({
-    useLineItems: jest.fn(),
-    useLineItemsDispatch: () => mockDispatch,
+const mockRemoveUnfiled = jest.fn();
+jest.mock('../../hooks/useApi', () => ({
+    ...jest.requireActual('../../hooks/useApi'),
+    useUnfiledLineItems: jest.fn(),
+    useRemoveUnfiledLineItems: () => mockRemoveUnfiled,
 }));
-const mockUseLineItems = useLineItems as jest.MockedFunction<typeof useLineItems>;
+const mockUseUnfiled = useUnfiledLineItems as jest.Mock;
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 
 const DAY = 24 * 60 * 60;
@@ -35,7 +36,7 @@ const coffee: LineItemInterface = {
 describe('InboxPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockUseLineItems.mockReturnValue({ lineItems: [dinner, payback, coffee], isPending: false, refetch: jest.fn() });
+        mockUseUnfiled.mockReturnValue({ data: [dinner, payback, coffee], isPending: false, refetch: jest.fn() });
         mockAxiosInstance.post.mockImplementation(async (url: string) => url === 'api/event-hints/evaluate'
             ? { data: { data: { suggestion: null } } }
             : { data: { id: 'evt_1', name: 'Dinner with Alex' } });
@@ -60,7 +61,7 @@ describe('InboxPage', () => {
             await userEvent.click(within(screen.getByRole('list', { name: 'Suggested links' })).getByRole('button', { name: 'Link' }));
             await userEvent.click(screen.getByRole('button', { name: 'File · $32.25' }));
 
-            await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith({ type: 'remove_line_items', lineItemIds: ['li_dinner', 'li_alex'] }));
+            await waitFor(() => expect(mockRemoveUnfiled).toHaveBeenCalledWith(['li_dinner', 'li_alex']));
             expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/events', {
                 name: 'Dinner with Alex', category: 'Dining', line_items: ['li_dinner', 'li_alex'], is_duplicate_transaction: false, tags: [],
             });
@@ -106,7 +107,7 @@ describe('InboxPage', () => {
 
         describe('splitting on Splitwise and filing in one step', () => {
             beforeEach(() => {
-                mockUseLineItems.mockReturnValue({ lineItems: [dinner, coffee, split], isPending: false, refetch: jest.fn() });
+                mockUseUnfiled.mockReturnValue({ data: [dinner, coffee, split], isPending: false, refetch: jest.fn() });
                 mockAxiosInstance.get.mockImplementation(async (url: string) => {
                     if (url === 'api/categories') return { data: { data: [{ id: 'cat_dining', name: 'Dining' }] } };
                     if (url === 'api/splitwise/current-user') return { data: { data: { id: 1 } } };
@@ -203,7 +204,7 @@ describe('InboxPage', () => {
 
         it('a failed load says so and retries', async () => {
             const refetch = jest.fn();
-            mockUseLineItems.mockReturnValue({ lineItems: [dinner], isPending: false, error: new Error('down'), refetch });
+            mockUseUnfiled.mockReturnValue({ data: [dinner], isPending: false, error: new Error('down'), refetch });
             render(<InboxPage />);
 
             await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }));
@@ -230,7 +231,7 @@ describe('InboxPage', () => {
     });
 
     it('an empty inbox says everything is filed', () => {
-        mockUseLineItems.mockReturnValue({ lineItems: [], isPending: false });
+        mockUseUnfiled.mockReturnValue({ data: [], isPending: false });
         render(<InboxPage />);
 
         expect(screen.getByRole('heading', { name: "You're all caught up" })).toBeInTheDocument();

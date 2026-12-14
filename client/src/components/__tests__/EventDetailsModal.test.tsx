@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { LineItemInterface } from '../../contexts/LineItemsContext';
+import type { LineItemInterface } from "@/hooks/useApi";
 import { fireEvent, mockAxiosInstance, render, screen, waitFor } from '../../utils/test-utils';
 import { EventInterface } from '../Event';
 import EventDetailsModal from '../EventDetailsModal';
@@ -103,7 +103,6 @@ describe('EventDetailsModal', () => {
             description: 'Lunch at restaurant',
             responsible_party: 'John Doe',
             amount: 75.00,
-            isSelected: false
         },
         {
             id: 'line-2',
@@ -112,7 +111,6 @@ describe('EventDetailsModal', () => {
             description: 'Dinner at cafe',
             responsible_party: 'Jane Smith',
             amount: 75.00,
-            isSelected: false
         }
     ];
 
@@ -563,7 +561,6 @@ describe('EventDetailsModal', () => {
                     description: 'Online purchase',
                     responsible_party: 'Online Store',
                     amount: 299.99,
-                    isSelected: false
                 }
             ];
 

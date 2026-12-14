@@ -1,6 +1,7 @@
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import and_, func
+from sqlalchemy import String, and_, cast, func, or_
 from sqlalchemy.orm import joinedload, subqueryload
 
 from serializers import serialize_datetime, serialize_event, serialize_line_item, serialize_transaction_source, serialize_user
@@ -31,8 +32,11 @@ def get_all_line_items(
     offset: int = 0,
     event_id: Optional[str] = None,
     suggestion_user_id: Optional[str] = None,
+    search: Optional[str] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
 ) -> List[Dict[str, Any]]:
-    """Get line items from PostgreSQL"""
+    """Get line items from PostgreSQL. Search matches description, person or amount; dates are inclusive UTC days."""
     from models.database import SessionLocal
     from models.sql_models import EventLineItem, LineItem, PaymentMethod, Transaction
 
@@ -65,6 +69,20 @@ def get_all_line_items(
             query = query.filter(EventLineItem.event_id == event_id)
         if only_unreviewed:
             query = query.filter(EventLineItem.event_id.is_(None))
+        if search:
+            escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            query = query.filter(
+                or_(
+                    LineItem.description.ilike(pattern, escape="\\"),
+                    LineItem.responsible_party.ilike(pattern, escape="\\"),
+                    cast(func.abs(LineItem.amount), String).like(pattern, escape="\\"),
+                )
+            )
+        if start_date:
+            query = query.filter(LineItem.date >= datetime.combine(start_date, time(), UTC))
+        if end_date:
+            query = query.filter(LineItem.date < datetime.combine(end_date + timedelta(days=1), time(), UTC))
 
         query = query.group_by(
             LineItem.id,

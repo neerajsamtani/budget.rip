@@ -1,4 +1,4 @@
-import { LineItemInterface } from "../contexts/LineItemsContext";
+import type { LineItemInterface } from "@/hooks/useApi";
 import { transactionText } from "./stringHelpers";
 
 const DAY_SECONDS = 24 * 60 * 60;

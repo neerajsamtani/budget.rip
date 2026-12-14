@@ -8,8 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import React, { useEffect, useMemo, useState } from 'react';
 import { Body } from "../components/ui/typography";
-import { LineItemInterface } from '../contexts/LineItemsContext';
-import { useCategories, useDeleteEvent, useLineItems, useTags, useUpdateEvent } from '../hooks/useApi';
+import type { LineItemInterface } from "@/hooks/useApi";
+import { useCategories, useDeleteEvent, useTags, useUnfiledLineItems, useUpdateEvent } from '../hooks/useApi';
 import { CurrencyFormatter, DateFormatter } from '../utils/formatters';
 import { showErrorToast, showSuccessToast } from '../utils/toast-helpers';
 import { calculateEventTotal } from '../utils/eventHelpers';
@@ -331,7 +331,7 @@ export default function EventDetailsModal({ show, event, lineItemsForEvent, isLo
   const isMobile = useIsMobile();
   const { data: existingTags, isLoading: isLoadingTags } = useTags();
   const { data: categories = [], isLoading: isLoadingCategories, isError: isCategoriesError } = useCategories();
-  const { data: unreviewedLineItems = [] } = useLineItems({ onlyLineItemsToReview: true, enabled: isEditing });
+  const { data: unreviewedLineItems = [] } = useUnfiledLineItems(isEditing);
 
   // Reset form state when event changes or when entering edit mode
   useEffect(() => {

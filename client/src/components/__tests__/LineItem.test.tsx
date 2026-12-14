@@ -265,7 +265,6 @@ describe('LineItem', () => {
                 description: 'Cash transaction',
                 responsible_party: 'Local Store',
                 amount: 25.50,
-                isSelected: false,
             };
 
             render(

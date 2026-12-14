@@ -16,13 +16,13 @@ import { SplitAndLink } from "../components/inbox/SplitAndLink";
 import PaymentMethodFilter from "../components/PaymentMethodFilter";
 import { Money } from "../components/Money";
 import { SyncButton } from "../components/SyncButton";
-import { LineItemInterface, useLineItems, useLineItemsDispatch } from "../contexts/LineItemsContext";
 import {
-    useAcceptEventSuggestion, useCategories, useCreateEvent, useCreateEventHint, useDeleteEvent, useEvaluateEventHints, useEvents, useTags
+    LineItemInterface, useAcceptEventSuggestion, useCategories, useCreateEvent, useCreateEventHint, useDeleteEvent, useEvaluateEventHints, useEvents,
+    useRemoveUnfiledLineItems, useTags, useUnfiledLineItems
 } from "../hooks/useApi";
 import { Tag, TagsField } from "../components/TagsField";
 import { calculateEventTotal } from "../utils/eventHelpers";
-import { DateFormatter } from "../utils/formatters";
+import { DateFormatter, groupByDay } from "../utils/formatters";
 import defaultNameCleanup, { formatSuggestionSource, transactionText } from "../utils/stringHelpers";
 import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
 
@@ -46,14 +46,7 @@ function sourceLine(lineItem: LineItemInterface) {
 
 function InboxList({ lineItems, selectedId, onSelect }: { lineItems: LineItemInterface[]; selectedId?: string; onSelect: (id: string) => void }) {
     const categoryColor = useCategoryColor();
-    const days = useMemo(() => {
-        const groups = new Map<string, LineItemInterface[]>();
-        lineItems.forEach(lineItem => {
-            const day = DayFormatter.format(lineItem.date * 1000);
-            groups.set(day, [...(groups.get(day) ?? []), lineItem]);
-        });
-        return [...groups];
-    }, [lineItems]);
+    const days = useMemo(() => groupByDay(lineItems, DayFormatter), [lineItems]);
 
     return (
         <div>
@@ -135,8 +128,8 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     const acceptSuggestion = useAcceptEventSuggestion();
     const createHint = useCreateEventHint();
     const deleteEvent = useDeleteEvent();
-    const lineItemsDispatch = useLineItemsDispatch();
-    const { refetch } = useLineItems();
+    const removeUnfiled = useRemoveUnfiledLineItems();
+    const { refetch } = useUnfiledLineItems();
 
     // A transaction linked straight after creating it in Splitwise is not in the list until the refetch lands
     const linked = lineItems.filter(other => linkedIds.includes(other.id));
@@ -190,10 +183,10 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                 });
             }
             onDone(lineItemIds);
-            lineItemsDispatch({ type: "remove_line_items", lineItemIds });
+            removeUnfiled(lineItemIds);
             showSuccessToast(`${name.trim()} · ${category.name}${makeRule ? " · rule saved" : ""}`, "Filed", includesSplit ? undefined : {
                 label: "Undo",
-                onClick: () => deleteEvent.mutateAsync(event.id).then(() => refetch?.(), showErrorToast),
+                onClick: () => deleteEvent.mutateAsync(event.id).then(() => refetch(), showErrorToast),
             });
         } catch (error) {
             showErrorToast(error, splitId ? "Added to Splitwise and linked, but not filed" : "Error");
@@ -396,7 +389,7 @@ function AllCaughtUp({ onAdd }: { onAdd: () => void }) {
 }
 
 export default function InboxPage() {
-    const { lineItems: allLineItems, isPending, error, refetch } = useLineItems();
+    const { data: allLineItems = [], isPending, error, refetch } = useUnfiledLineItems();
     const isDesktop = useMediaQuery("(min-width: 64rem)");
     const [selectedId, setSelectedId] = useState<string>();
     // Phones open one transaction at a time over the list
@@ -493,7 +486,7 @@ export default function InboxPage() {
             {!!error && (
                 <div role="alert" className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
                     <span className="flex-1">The inbox couldn't be loaded.</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void refetch?.()}>Retry</Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
                 </div>
             )}
         </div>

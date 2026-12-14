@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import App from "./App";
-import { LineItemsProvider } from "./contexts/LineItemsContext";
 import { AuthProvider } from "./contexts/AuthContext";
 import './index.css';
 
@@ -23,9 +22,7 @@ const root = createRoot(container);
 root.render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <LineItemsProvider>
-          <App />
-        </LineItemsProvider>
+        <App />
       </AuthProvider>
       <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>

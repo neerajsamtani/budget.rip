@@ -94,24 +94,6 @@ jest.mock('sonner', () => {
     };
 });
 
-// Mock the LineItemsContext
-jest.mock('./contexts/LineItemsContext', () => {
-    return {
-        useLineItems: jest.fn(() => ({ lineItems: [], isPending: false })),
-        useLineItemsDispatch: jest.fn(),
-    };
-});
-
-// Mock Stripe
-jest.mock('@stripe/stripe-js', () => ({
-    loadStripe: jest.fn(() => Promise.resolve({})),
-}));
-
-const { useLineItems, useLineItemsDispatch } = require('./contexts/LineItemsContext');
-const mockUseLineItems = useLineItems as jest.MockedFunction<typeof useLineItems>;
-const mockUseLineItemsDispatch = useLineItemsDispatch as jest.MockedFunction<typeof useLineItemsDispatch>;
-
-const mockDispatch = jest.fn();
 
 describe('App', () => {
     beforeEach(() => {
@@ -120,8 +102,6 @@ describe('App', () => {
         mockToaster.mockClear();
         process.env.VITE_API_ENDPOINT = 'http://localhost:5000/';
         process.env.VITE_STRIPE_PUBLIC_KEY = 'test_stripe_key';
-        mockUseLineItemsDispatch.mockReturnValue(mockDispatch);
-        mockUseLineItems.mockReturnValue({ lineItems: [], isPending: false });
 
         // Reset and configure axios mock properly
         const mockAxiosInstance = require('./utils/axiosInstance').default;
@@ -173,12 +153,17 @@ describe('App', () => {
 
         it('the inbox link shows how many transactions are left to file', async () => {
             const lineItem = { date: 1640995200, payment_method: 'credit_card', description: 'Test', responsible_party: 'Store', amount: 5 };
-            mockUseLineItems.mockReturnValue({ lineItems: [{ ...lineItem, id: '1' }, { ...lineItem, id: '2' }], isPending: false });
+            const mockAxiosInstance = require('./utils/axiosInstance').default;
+            const answer = mockAxiosInstance.get.getMockImplementation();
+            mockAxiosInstance.get.mockImplementation((url: string, config?: { params?: Record<string, unknown> }) =>
+                url === 'api/line_items' && config?.params?.only_line_items_to_review
+                    ? Promise.resolve({ data: { data: [{ ...lineItem, id: '1' }, { ...lineItem, id: '2' }] } })
+                    : answer(url, config));
             renderApp();
 
             await screen.findAllByRole('button', { name: 'Sync accounts' });
             const [sidebar] = mainNavigations();
-            expect(within(sidebar).getByRole('link', { name: 'Inbox 2' })).toHaveAttribute('href', '/inbox');
+            expect(await within(sidebar).findByRole('link', { name: 'Inbox 2' })).toHaveAttribute('href', '/inbox');
         });
 
         it('spending is the home screen and the current destination is marked', async () => {
@@ -210,7 +195,8 @@ describe('App', () => {
 
             fireEvent.click(await syncButton());
 
-            await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith({ type: 'populate_line_items', fetchedLineItems: lineItems }));
+            const [sidebar] = mainNavigations();
+            expect(await within(sidebar).findByRole('link', { name: 'Inbox 1' })).toBeInTheDocument();
             expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/refresh/all');
             expect(toast.success).toHaveBeenCalledWith('Synced', { description: 'Everything is up to date', action: undefined, duration: 3500 });
         });

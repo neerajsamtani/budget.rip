@@ -23,8 +23,8 @@ import { EditEventContent } from "../components/EventDetailsModal";
 import LineItem, { LineItemCard } from "../components/LineItem";
 import { PageContainer } from "../components/ui/layout";
 import { useIsMobile } from "../components/ui/responsive-dialog";
-import { LineItemInterface } from "../contexts/LineItemsContext";
-import { useCategories, useDeleteEvent, useEvent, useEventLineItems, useLineItems, useTags, useUpdateEvent } from "../hooks/useApi";
+import type { LineItemInterface } from "@/hooks/useApi";
+import { useCategories, useDeleteEvent, useEvent, useEventLineItems, useTags, useUnfiledLineItems, useUpdateEvent } from "../hooks/useApi";
 import { calculateEventTotal } from "../utils/eventHelpers";
 import { Money } from "../components/Money";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
@@ -124,7 +124,7 @@ export default function EventDetailPage() {
     const updateEventMutation = useUpdateEvent();
     const { data: existingTags, isLoading: isLoadingTags } = useTags();
     const { data: categories = [], isLoading: isLoadingCategories, isError: isCategoriesError } = useCategories();
-    const { data: unreviewedLineItems = [] } = useLineItems({ onlyLineItemsToReview: true, enabled: isEditing });
+    const { data: unreviewedLineItems = [] } = useUnfiledLineItems(isEditing);
 
     useEffect(() => {
         if (!event) return;

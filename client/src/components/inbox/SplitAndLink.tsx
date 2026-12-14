@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { Link2, Search, Users, X } from "lucide-react";
 import { DateTime } from "luxon";
 import React, { useId, useMemo, useState } from "react";
-import { LineItemInterface } from "../../contexts/LineItemsContext";
+import type { LineItemInterface } from "@/hooks/useApi";
 import { useCreateSplitwiseExpense, useSplitwiseCurrentUser, useSplitwiseFriends } from "../../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../../utils/formatters";
 import { parseMoneyToCents } from "../../utils/money";

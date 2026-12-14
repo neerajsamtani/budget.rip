@@ -1,4 +1,4 @@
-import { LineItemInterface } from '../contexts/LineItemsContext';
+import type { LineItemInterface } from "@/hooks/useApi";
 
 /**
  * Calculate the total amount for an event based on its line items

@@ -791,3 +791,51 @@ class TestLineItemFunctions:
         paged_data = paged_response.get_json()["data"]
         assert len(paged_data) == 2
         assert paged_data[0]["id"] == full_data[2]["id"]
+
+    def test_search_matches_description_person_or_amount_ignoring_case(
+        self, test_client, jwt_token, create_line_item_via_manual
+    ):
+        create_line_item_via_manual(description="Blue Bottle Coffee", person="Alice", amount=6.25)
+        create_line_item_via_manual(description="Groceries", person="Coffee Club", amount=80)
+        create_line_item_via_manual(description="Rent", person="Landlord", amount=1842.75)
+
+        def descriptions(search):
+            response = test_client.get(
+                "/api/line_items", query_string={"search": search}, headers={"Authorization": "Bearer " + jwt_token}
+            )
+            assert response.status_code == 200
+            return sorted(item["description"] for item in response.get_json()["data"])
+
+        assert descriptions("coffee") == ["Blue Bottle Coffee", "Groceries"]
+        assert descriptions("42.75") == ["Rent"]
+        assert descriptions("  ") == ["Blue Bottle Coffee", "Groceries", "Rent"]
+
+    def test_search_treats_wildcard_characters_literally(self, test_client, jwt_token, create_line_item_via_manual):
+        create_line_item_via_manual(description="100% refund")
+        create_line_item_via_manual(description="Refund")
+
+        response = test_client.get(
+            "/api/line_items", query_string={"search": "0%"}, headers={"Authorization": "Bearer " + jwt_token}
+        )
+
+        assert [item["description"] for item in response.get_json()["data"]] == ["100% refund"]
+
+    def test_date_range_includes_both_end_days(self, test_client, jwt_token, create_line_item_via_manual):
+        for day in ["2024-03-09", "2024-03-10", "2024-03-11", "2024-03-12"]:
+            create_line_item_via_manual(date=day, description=day)
+
+        response = test_client.get(
+            "/api/line_items",
+            query_string={"start_date": "2024-03-10", "end_date": "2024-03-11"},
+            headers={"Authorization": "Bearer " + jwt_token},
+        )
+
+        assert [item["description"] for item in response.get_json()["data"]] == ["2024-03-11", "2024-03-10"]
+
+    def test_invalid_date_is_rejected(self, test_client, jwt_token):
+        response = test_client.get(
+            "/api/line_items", query_string={"start_date": "03/10/2024"}, headers={"Authorization": "Bearer " + jwt_token}
+        )
+
+        assert response.status_code == 400
+        assert response.get_json() == {"error": "start_date and end_date must be YYYY-MM-DD"}

@@ -7,7 +7,7 @@ import { Navigate, NavLink, Route, BrowserRouter as Router, Routes } from "react
 import { ProtectedRoute, PublicOnlyRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./contexts/AuthContext";
 import { SyncButton } from "./components/SyncButton";
-import { useLineItems } from "./contexts/LineItemsContext";
+import { useUnfiledLineItems } from "./hooks/useApi";
 
 const AccountsPage = React.lazy(() => import("./pages/AccountsPage"));
 const EventDetailPage = React.lazy(() => import("./pages/EventDetailPage"));
@@ -18,9 +18,9 @@ const SettingsPage = React.lazy(() => import("./pages/SettingsPage"));
 const SpendingPage = React.lazy(() => import("./pages/SpendingPage"));
 
 function useNavItems() {
-  const { lineItems } = useLineItems();
+  const { data: unfiled = [] } = useUnfiledLineItems();
   return [
-    { to: "/inbox", label: "Inbox", icon: Inbox, count: lineItems.length },
+    { to: "/inbox", label: "Inbox", icon: Inbox, count: unfiled.length },
     { to: "/", label: "Spending", icon: PieChart, end: true },
     { to: "/accounts", label: "Accounts", icon: Landmark },
   ];

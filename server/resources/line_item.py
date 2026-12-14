@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
 
@@ -84,6 +84,8 @@ def all_line_items_api() -> tuple[Response, int]:
     Get All Line Items
         - Payment Method (optional)
         - Only Line Items To Review (optional)
+        - Search (optional): matches description, person or amount
+        - Start Date, End Date (optional): inclusive YYYY-MM-DD, in UTC
         - Limit (optional)
         - Offset (optional)
     """
@@ -91,12 +93,20 @@ def all_line_items_api() -> tuple[Response, int]:
     payment_method: Optional[str] = request.args.get("payment_method")
     limit: Optional[int] = int(request.args["limit"]) if "limit" in request.args else None
     offset: int = int(request.args.get("offset", 0))
+    try:
+        start_date = date.fromisoformat(request.args["start_date"]) if request.args.get("start_date") else None
+        end_date = date.fromisoformat(request.args["end_date"]) if request.args.get("end_date") else None
+    except ValueError:
+        return jsonify({"error": "start_date and end_date must be YYYY-MM-DD"}), 400
     line_items: List[Dict[str, Any]] = all_line_items(
         only_line_items_to_review,
         payment_method,
         limit,
         offset,
         suggestion_user_id=get_current_user()["id"],
+        search=request.args.get("search", "").strip() or None,
+        start_date=start_date,
+        end_date=end_date,
     )
     line_items_total: float = sum(line_item["amount"] for line_item in line_items)
     logger.info(f"Retrieved {len(line_items)} line items (total: ${line_items_total:.2f})")
@@ -109,6 +119,9 @@ def all_line_items(
     limit: Optional[int] = None,
     offset: int = 0,
     suggestion_user_id: Optional[str] = None,
+    search: Optional[str] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
 ) -> List[Dict[str, Any]]:
     line_items: List[Dict[str, Any]] = get_all_line_items(
         payment_method=payment_method,
@@ -116,6 +129,9 @@ def all_line_items(
         limit=limit,
         offset=offset,
         suggestion_user_id=suggestion_user_id,
+        search=search,
+        start_date=start_date,
+        end_date=end_date,
     )
     line_items = sort_by_date_description(line_items)
     return line_items
