@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { EventInterface } from '../../components/Event';
+import type { EventInterface } from "@/hooks/useApi";
 import { mockAxiosInstance, render, screen, waitFor, within } from '../../utils/test-utils';
 import SpendingPage from '../SpendingPage';
 

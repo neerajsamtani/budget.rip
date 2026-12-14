@@ -6,15 +6,14 @@ import { Label } from "@/components/ui/label";
 import { ResponsiveDialog, ResponsiveDialogDescription, ResponsiveDialogTitle, useIsMobile } from "@/components/ui/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import React, { useEffect, useMemo, useState } from 'react';
+import React from 'react';
 import { Body } from "../components/ui/typography";
-import type { LineItemInterface } from "@/hooks/useApi";
-import { useCategories, useDeleteEvent, useTags, useUnfiledLineItems, useUpdateEvent } from '../hooks/useApi';
+import { LineItemInterface, useDeleteEvent } from '../hooks/useApi';
+import { useEventEditor } from '../hooks/useEventEditor';
 import { CurrencyFormatter, DateFormatter } from '../utils/formatters';
 import { showErrorToast, showSuccessToast } from '../utils/toast-helpers';
-import { calculateEventTotal } from '../utils/eventHelpers';
 import { AutoComplete, Option } from './Autocomplete';
-import { EventInterface } from './Event';
+import type { EventInterface } from '@/hooks/useApi';
 import LineItem, { LineItemCard } from './LineItem';
 import { Tag, TagsField } from './TagsField';
 import { Spinner } from "./ui/spinner";
@@ -48,9 +47,6 @@ export function ViewEventContent({ event, lineItemsForEvent, isLoadingLineItemsF
               <LineItemCard
                 key={lineItem.id}
                 lineItem={lineItem}
-                showCheckBox={false}
-                isChecked={false}
-                handleToggle={() => { }}
               />
             ))}
           </div>
@@ -315,39 +311,13 @@ export function EditEventContent({
 
 export default function EventDetailsModal({ show, event, lineItemsForEvent, isLoadingLineItemsForEvent, onHide }:
   { show: boolean, event: EventInterface, lineItemsForEvent: LineItemInterface[], isLoadingLineItemsForEvent: boolean, onHide: () => void }) {
-
-  const [isEditing, setIsEditing] = useState(false);
-
-  // Form state for edit mode
-  const [name, setName] = useState(event.name);
-  const [category, setCategory] = useState(event.category);
-  const [tags, setTags] = useState<Tag[]>([]);
-  const [overrideDate, setOverrideDate] = useState('');
-  const [isDuplicateTransaction, setIsDuplicateTransaction] = useState(event.is_duplicate_transaction || false);
-  const [editingLineItemIds, setEditingLineItemIds] = useState<string[]>([]);
-
   const deleteEventMutation = useDeleteEvent();
-  const updateEventMutation = useUpdateEvent();
   const isMobile = useIsMobile();
-  const { data: existingTags, isLoading: isLoadingTags } = useTags();
-  const { data: categories = [], isLoading: isLoadingCategories, isError: isCategoriesError } = useCategories();
-  const { data: unreviewedLineItems = [] } = useUnfiledLineItems(isEditing);
-
-  // Reset form state when event changes or when entering edit mode
-  useEffect(() => {
-    if (show) {
-      setName(event.name);
-      setCategory(event.category);
-      setTags((event.tags || []).map((tagName, index) => ({ id: `existing-${index}`, text: tagName })));
-      setOverrideDate('');
-      setIsDuplicateTransaction(event.is_duplicate_transaction || false);
-      setEditingLineItemIds(event.line_items);
-    }
-  }, [show, event]);
+  const { isEditing, startEditing, formProps } = useEventEditor(event, lineItemsForEvent, onHide);
 
   const handleOpenChange = (open: boolean) => {
     if (!open) {
-      setIsEditing(false);
+      formProps.onCancel();
       onHide();
     }
   };
@@ -358,137 +328,14 @@ export default function EventDetailsModal({ show, event, lineItemsForEvent, isLo
         showSuccessToast(event.name, "Deleted Event");
         onHide();
       },
-      onError: (error) => {
-        showErrorToast(error);
-      }
-    });
-  }
-
-  const startEditing = () => {
-    setEditingLineItemIds(lineItemsForEvent.map(li => li.id));
-    setIsEditing(true);
-  };
-
-  const cancelEditing = () => {
-    // Reset to original values
-    setName(event.name);
-    setCategory(event.category);
-    setTags((event.tags || []).map((tagName, index) => ({ id: `existing-${index}`, text: tagName })));
-    setOverrideDate('');
-    setIsDuplicateTransaction(event.is_duplicate_transaction || false);
-    setEditingLineItemIds(lineItemsForEvent.map(li => li.id));
-    setIsEditing(false);
-  };
-
-  const saveChanges = () => {
-    if (!name || !category || category === 'All' || editingLineItemIds.length === 0) {
-      showErrorToast(new Error("Please fill in all required fields and ensure at least one line item"));
-      return;
-    }
-
-    updateEventMutation.mutate({
-      eventId: event.id,
-      name,
-      category,
-      line_items: editingLineItemIds,
-      date: overrideDate || undefined,
-      is_duplicate_transaction: isDuplicateTransaction,
-      tags: tags.map(tag => tag.text),
-    }, {
-      onSuccess: () => {
-        showSuccessToast(name, "Updated Event");
-        setIsEditing(false);
-        onHide();
-      },
-      onError: (error) => {
-        showErrorToast(error);
-      }
+      onError: error => showErrorToast(error),
     });
   };
-
-  const removeLineItem = (lineItemId: string) => {
-    setEditingLineItemIds(prev => prev.filter(id => id !== lineItemId));
-  };
-
-  const addLineItem = (lineItemId: string) => {
-    if (!editingLineItemIds.includes(lineItemId)) {
-      setEditingLineItemIds(prev => [...prev, lineItemId]);
-    }
-  };
-
-  const removeTag = (tagId: string) => {
-    setTags(tags.filter(tag => tag.id !== tagId));
-  };
-
-  const tagOptions: Option[] = (existingTags || [])
-    .filter(tag => !tags.some(t => t.text === tag.name))
-    .map(tag => ({ value: tag.id, label: tag.name }));
-
-  const handleTagSelect = (option: Option) => {
-    if (!tags.some(tag => tag.text === option.label)) {
-      setTags([...tags, { id: option.value, text: option.label }]);
-    }
-  };
-
-  // Line items currently in the event during editing (from both original event and newly added unreviewed items)
-  const currentLineItems = useMemo(() => {
-    const fromEvent = lineItemsForEvent.filter(li => editingLineItemIds.includes(li.id));
-    const fromUnreviewed = unreviewedLineItems.filter(li => editingLineItemIds.includes(li.id));
-    return [...fromEvent, ...fromUnreviewed];
-  }, [lineItemsForEvent, unreviewedLineItems, editingLineItemIds]);
-
-  // Line items that can be added (unreviewed + any that were removed from this event)
-  const availableLineItems = useMemo(() => {
-    const removedFromEvent = lineItemsForEvent.filter(li => !editingLineItemIds.includes(li.id));
-    const unreviewed = unreviewedLineItems.filter(li => !editingLineItemIds.includes(li.id));
-    return [...removedFromEvent, ...unreviewed];
-  }, [lineItemsForEvent, unreviewedLineItems, editingLineItemIds]);
-
-  const lineItemOptions: Option[] = availableLineItems.map(li => ({
-    value: li.id,
-    label: `${li.description} - ${DateFormatter.format(li.date * 1000)} (${CurrencyFormatter.format(Math.abs(li.amount))})`,
-  }));
-
-  const total = useMemo(() => {
-    const items = isEditing ? currentLineItems : lineItemsForEvent;
-    return calculateEventTotal(items, isDuplicateTransaction);
-  }, [currentLineItems, lineItemsForEvent, isDuplicateTransaction, isEditing]);
-
-  const disableSave = !name || !category || category === 'All' || editingLineItemIds.length === 0;
 
   return (
     <ResponsiveDialog open={show} onOpenChange={handleOpenChange} className={isMobile ? "" : "w-full !max-w-[56rem]"}>
       {isEditing ? (
-        <EditEventContent
-          name={name}
-          setName={setName}
-          category={category}
-          setCategory={setCategory}
-          categories={categories}
-          isLoadingCategories={isLoadingCategories}
-          isCategoriesError={isCategoriesError}
-          tags={tags}
-          tagOptions={tagOptions}
-          isLoadingTags={isLoadingTags}
-          onRemoveTag={removeTag}
-          onAddTag={handleTagSelect}
-          overrideDate={overrideDate}
-          setOverrideDate={setOverrideDate}
-          isDuplicateTransaction={isDuplicateTransaction}
-          setIsDuplicateTransaction={setIsDuplicateTransaction}
-          currentLineItems={currentLineItems}
-          availableLineItems={availableLineItems}
-          lineItemOptions={lineItemOptions}
-          isLoadingLineItemsForEvent={isLoadingLineItemsForEvent}
-          onRemoveLineItem={removeLineItem}
-          onAddLineItem={addLineItem}
-          total={total}
-          disableSave={disableSave}
-          isSaving={updateEventMutation.isPending}
-          isMobile={isMobile}
-          onCancel={cancelEditing}
-          onSave={saveChanges}
-        />
+        <EditEventContent {...formProps} isLoadingLineItemsForEvent={isLoadingLineItemsForEvent} isMobile={isMobile} />
       ) : (
         <ViewEventContent
           event={event}

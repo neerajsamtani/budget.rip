@@ -6,21 +6,12 @@ import { DateFormatter } from "../utils/formatters";
 import { Money } from "./Money";
 import { transactionText } from "../utils/stringHelpers";
 import { buttonVariants } from "./ui/button";
-import { Checkbox } from "./ui/checkbox";
 import { TableCell, TableRow } from "./ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
 
 interface LineItemProps {
     lineItem: LineItemInterface;
-    showCheckBox?: boolean;
-    isChecked?: boolean;
-    onToggle?: (lineItemId: string) => void;
     detailPath?: string;
-}
-
-interface LineItemDisplayProps extends LineItemProps {
-    isChecked: boolean;
-    handleToggle: () => void;
 }
 
 function ManualIcon() {
@@ -80,21 +71,12 @@ function LineItemActions({ detailPath, description }: { detailPath?: string; des
     );
 }
 
-function LineItemCard({ lineItem, showCheckBox, isChecked, handleToggle, detailPath }: LineItemDisplayProps) {
+function LineItemCard({ lineItem, detailPath }: LineItemProps) {
     const readableDate = DateFormatter.format(lineItem.date * 1000);
 
     return (
-        <div className={`border-b p-3 last:border-b-0 ${isChecked ? 'bg-primary-light' : ''}`}>
+        <div className="border-b p-3 last:border-b-0">
             <div className="flex items-start gap-3">
-                {showCheckBox && (
-                    <div className="pt-1" onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                            checked={isChecked}
-                            onCheckedChange={handleToggle}
-                            aria-label={`Select ${lineItem.description || "transaction"}`}
-                        />
-                    </div>
-                )}
                 <div className="flex-1 min-w-0">
                     <div className="flex justify-between items-start gap-2 mb-1">
                         <span className="text-sm text-muted-foreground">{readableDate}</span>
@@ -110,20 +92,11 @@ function LineItemCard({ lineItem, showCheckBox, isChecked, handleToggle, detailP
     );
 }
 
-function LineItemRow({ lineItem, showCheckBox, isChecked, handleToggle, detailPath }: LineItemDisplayProps) {
+const LineItem = React.memo(function LineItem({ lineItem, detailPath }: LineItemProps) {
     const readableDate = DateFormatter.format(lineItem.date * 1000);
 
     return (
-        <TableRow data-state={isChecked ? 'selected' : undefined}>
-            {showCheckBox && (
-                <TableCell className="w-12" onClick={(event) => event.stopPropagation()}>
-                    <Checkbox
-                        checked={isChecked}
-                        onCheckedChange={handleToggle}
-                        aria-label={`Select ${lineItem.description || "transaction"}`}
-                    />
-                </TableCell>
-            )}
+        <TableRow>
             <TableCell className="w-[8.5rem] whitespace-nowrap font-medium">
                 {readableDate}
             </TableCell>
@@ -140,12 +113,6 @@ function LineItemRow({ lineItem, showCheckBox, isChecked, handleToggle, detailPa
             )}
         </TableRow>
     );
-}
-
-const LineItem = React.memo(function LineItem({ lineItem, showCheckBox, isChecked = false, onToggle, detailPath }: LineItemProps) {
-    const handleToggle = onToggle ? () => onToggle(lineItem.id) : () => {};
-    const props = { lineItem, showCheckBox, isChecked, handleToggle, detailPath };
-    return <LineItemRow {...props} />;
 });
 
 export default LineItem;

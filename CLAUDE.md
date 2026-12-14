@@ -63,7 +63,7 @@ Dependencies are managed by uv (`uv sync`, `uv run <command>`). `make help` list
 - Three screens, in a sidebar on desktop and bottom tabs on phones: Inbox (`/inbox`, filing, splitting and linking), Spending (`/`, totals, comparisons and charts for a month or a year, with the period in the URL) and Accounts (`/accounts`, connected accounts, and every transaction at `?view=transactions`). Expenses and transactions have detail pages at `/events/:id` and `/line_items/:id`; `App.tsx` redirects the routes of the pages these replaced
 - All API calls go through TanStack Query hooks in `src/hooks/useApi.ts`, using `axiosInstance` (`src/utils/axiosInstance.tsx`: cookies, CSRF header, 401 redirect)
 - Toasts via `showSuccessToast()` / `showErrorToast()` from `src/utils/toast-helpers.ts`
-- The unfiled line items behind the Inbox and its count badge live in `src/contexts/LineItemsContext.tsx`: a reducer (actions are its `Action` union) with separate state (`useLineItems()`) and dispatch (`useLineItemsDispatch()`) contexts
+- The unfiled line items behind the Inbox, its count badge and Spending's unfiled note are one query, `useUnfiledLineItems()`; after filing, `useRemoveUnfiledLineItems()` takes them out of its cache rather than waiting for the refetch. Server data lives in the query cache, not in React state or context
 
 ### Server
 - Routes are APIFlask `APIBlueprint`s in `resources/`, registered in `application.py`
@@ -86,7 +86,7 @@ Dependencies are managed by uv (`uv sync`, `uv run <command>`). `make help` list
 - **Show UI changes in the PR.** A PR that changes what users see includes screenshots of the changed screens, with a before and after when an existing screen changes, and a short recording when the change is an interaction. See End-to-end below for how. Capture only from the sandbox: the repo is public, so real data must never appear.
 
 ### Client
-- Jest + React Testing Library (jsdom). Render with `src/utils/test-utils.tsx`, which also `jest.mock`s `axiosInstance`; stub API calls with `mockAxiosInstance`. MSW is installed but unused.
+- Jest + React Testing Library (jsdom). Render with `src/utils/test-utils.tsx`, which also `jest.mock`s `axiosInstance`; stub API calls with `mockAxiosInstance`.
 - **Simulate user behavior**: prefer clicking buttons and typing over manipulating props via `rerender`, so the component's event handlers and state run as users would experience them.
 - **Let async work finish inside its test**: a mocked promise that resolves after its test ends calls shared mocks during a later test and causes order-dependent failures. Await the UI settling (e.g. button re-enabled) before ending a test, and hold slow responses with a deferred promise the test resolves itself rather than a `setTimeout` (see `FinancialConnectionsForm.test.tsx`)
 

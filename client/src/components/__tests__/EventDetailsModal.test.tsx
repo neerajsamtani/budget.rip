@@ -2,7 +2,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { LineItemInterface } from "@/hooks/useApi";
 import { fireEvent, mockAxiosInstance, render, screen, waitFor } from '../../utils/test-utils';
-import { EventInterface } from '../Event';
+import type { EventInterface } from '@/hooks/useApi';
 import EventDetailsModal from '../EventDetailsModal';
 
 // Mock Sonner toast with all methods

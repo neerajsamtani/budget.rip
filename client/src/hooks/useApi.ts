@@ -1,10 +1,20 @@
 import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, UseMutationResult, useQuery, useQueryClient, UseQueryResult } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import { EventInterface } from '../components/Event';
 import type { components } from '../types/api.generated';
 import axiosInstance from '../utils/axiosInstance';
 
-// Written by hand until the line item routes have OpenAPI schemas
+// Written by hand until the event and line item routes have OpenAPI schemas
+export interface EventInterface {
+  id: string;
+  name: string;
+  category: string;
+  amount: number;
+  date: number;
+  line_items: string[];
+  tags?: string[];
+  is_duplicate_transaction?: boolean;
+}
+
 export interface LineItemInterface {
   id: string;
   transaction_id?: string;
@@ -41,10 +51,7 @@ export interface LineItemFilters {
 // Query Keys
 export const queryKeys = {
   event: (eventId: string) => ['event', eventId] as const,
-  events: (startTime?: number, endTime?: number, limit?: number, offset?: number) =>
-    limit !== undefined || offset !== undefined
-      ? ['events', startTime, endTime, limit, offset] as const
-      : ['events', startTime, endTime] as const,
+  events: (startTime?: number, endTime?: number) => ['events', startTime, endTime] as const,
   lineItem: (lineItemId: string) => ['lineItem', lineItemId] as const,
   unfiledLineItems: () => ['lineItems', 'unfiled'] as const,
   lineItemPages: (filters: LineItemFilters) => ['lineItems', 'pages', filters] as const,
@@ -79,18 +86,11 @@ function invalidate(queryClient: QueryClient, now: QueryRoot[], later: QueryRoot
 }
 
 // Query Hooks
-export function useEvents(startTime?: number, endTime?: number, limit?: number, offset?: number): UseQueryResult<EventInterface[]> {
+export function useEvents(startTime?: number, endTime?: number): UseQueryResult<EventInterface[]> {
   return useQuery({
-    queryKey: queryKeys.events(startTime, endTime, limit, offset),
+    queryKey: queryKeys.events(startTime, endTime),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/events', {
-        params: {
-          start_time: startTime,
-          end_time: endTime,
-          ...(limit !== undefined && { limit }),
-          ...(offset !== undefined && offset > 0 && { offset }),
-        },
-      });
+      const response = await axiosInstance.get('api/events', { params: { start_time: startTime, end_time: endTime } });
       return response.data.data as EventInterface[];
     },
     enabled: !!startTime && !!endTime,

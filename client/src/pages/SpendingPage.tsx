@@ -10,7 +10,7 @@ import { DateTime } from "luxon";
 import React, { Suspense, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { NON_SPENDING_CATEGORIES } from "../components/charts/chart-utils";
-import { EventInterface } from "../components/Event";
+import type { EventInterface } from "@/hooks/useApi";
 import { Money } from "../components/Money";
 import MultiSelectFilter from "../components/MultiSelectFilter";
 import { useCategories, useEvents, useMonthlyBreakdown, useUnfiledLineItems } from "../hooks/useApi";
