@@ -6,8 +6,7 @@ import { cn } from "@/lib/utils";
 import { Link2, Search, Users, X } from "lucide-react";
 import { DateTime } from "luxon";
 import React, { useId, useMemo, useState } from "react";
-import type { LineItemInterface } from "@/hooks/useApi";
-import { useCreateSplitwiseExpense, useSplitwiseCurrentUser, useSplitwiseFriends } from "../../hooks/useApi";
+import { LineItemInterface, SplitwiseFriend, useCreateSplitwiseExpense, useSplitwiseCurrentUser, useSplitwiseFriends } from "../../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../../utils/formatters";
 import { parseMoneyToCents } from "../../utils/money";
 import { findRelated } from "../../utils/relatedTransactions";
@@ -109,6 +108,9 @@ interface SplitwisePanelProps {
     onClose: () => void;
 }
 
+// Splitwise friends known only by email have no first name
+const friendName = (friend: SplitwiseFriend) => friend.first_name ?? friend.name;
+
 function SplitwisePanel({ charges, paybacks, name, fileTotal, onCreated, onClose }: SplitwisePanelProps) {
     const chargedTotal = charges.reduce((sum, charge) => sum + charge.amount, 0);
     const [description, setDescription] = useState(name);
@@ -150,8 +152,8 @@ function SplitwisePanel({ charges, paybacks, name, fileTotal, onCreated, onClose
 
     const owedCents = (amountCents ?? 0) - yourShareCents;
     const alreadyPaid = friends.filter(friend => friendIds.includes(friend.id)).flatMap(friend => {
-        const payback = paybacks.find(other => other.amount < 0 && other.responsible_party?.toLowerCase().includes(friend.first_name.toLowerCase()));
-        return payback ? [{ friend: friend.first_name, payback }] : [];
+        const payback = paybacks.find(other => other.amount < 0 && other.responsible_party?.toLowerCase().includes(friendName(friend).toLowerCase()));
+        return payback ? [{ friend: friendName(friend), payback }] : [];
     });
 
     const create = async (andFile: boolean) => {
@@ -164,7 +166,7 @@ function SplitwisePanel({ charges, paybacks, name, fileTotal, onCreated, onClose
                 owed_shares: splitMethod === "custom"
                     ? Object.fromEntries(participantIds.map(userId => [String(userId), Number(owedShares[userId])]))
                     : null,
-                date: date || undefined,
+                date: date || null,
                 currency_code: "USD",
             });
             onCreated(expense.line_item_id, andFile);
@@ -208,7 +210,7 @@ function SplitwisePanel({ charges, paybacks, name, fileTotal, onCreated, onClose
                                         selected ? "border-foreground bg-foreground text-white" : "bg-white text-foreground hover:border-gray-400"
                                     )}
                                 >
-                                    {friend.first_name}
+                                    {friendName(friend)}
                                 </button>
                             );
                         })}
@@ -232,7 +234,7 @@ function SplitwisePanel({ charges, paybacks, name, fileTotal, onCreated, onClose
             {splitMethod === "custom" && friendIds.length > 0 && currentUser && (
                 <div className="space-y-2">
                     {shareInput(currentUser.id, "Your share")}
-                    {friends.filter(friend => friendIds.includes(friend.id)).map(friend => shareInput(friend.id, friend.first_name))}
+                    {friends.filter(friend => friendIds.includes(friend.id)).map(friend => shareInput(friend.id, friendName(friend)))}
                     <p className={cn("text-right text-sm tabular-nums", remainingCents === 0 ? "text-muted-foreground" : "text-amber-700")}>
                         {remainingCents === 0 ? "Adds up to the amount" : `${CurrencyFormatter.format(Math.abs(remainingCents) / 100)} ${remainingCents > 0 ? "left to assign" : "too much"}`}
                     </p>

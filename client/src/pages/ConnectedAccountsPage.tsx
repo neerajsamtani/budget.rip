@@ -115,7 +115,7 @@ export default function ConnectedAccountsPage() {
     })
     const hasNetWorth = accountsAndBalances !== undefined && !isLoadingBalances && !hasMissingActiveBalance
     const netWorth = hasNetWorth
-        ? activeBalanceEntries.reduce((total, account) => total + account.balance, 0)
+        ? activeBalanceEntries.reduce((total, account) => total + (account.balance ?? 0), 0)
         : null
 
     const hasQueryError = isAccountsError || isBalancesError

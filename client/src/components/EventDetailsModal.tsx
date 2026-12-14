@@ -253,7 +253,7 @@ export function EditEventContent({
               <AutoComplete
                 options={lineItemOptions}
                 placeholder="Search for line items to add..."
-                onValueChange={(option) => onAddLineItem(option.value)}
+                onValueChange={(option) => option && onAddLineItem(option.value)}
                 isLoading={false}
                 allowCreate={false}
                 clearOnSelect={true}

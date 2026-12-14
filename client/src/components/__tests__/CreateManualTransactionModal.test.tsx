@@ -27,7 +27,7 @@ const mockPaymentMethods = [
 // Mock the usePaymentMethods and useCreateManualTransaction hooks
 const mockMutate = jest.fn();
 const mockUsePaymentMethods = jest.fn(() => ({
-    data: mockPaymentMethods,
+    data: mockPaymentMethods as typeof mockPaymentMethods | undefined,
     isLoading: false,
     isError: false,
 }));

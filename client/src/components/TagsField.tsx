@@ -44,7 +44,7 @@ export function TagsField({ id, tags, tagOptions, isLoading, onRemoveTag, onAddT
         <AutoComplete
           options={tagOptions}
           placeholder="Type a tag and press Enter to add"
-          onValueChange={onAddTag}
+          onValueChange={option => option && onAddTag(option)}
           isLoading={isLoading}
           allowCreate={true}
           clearOnSelect={true}
