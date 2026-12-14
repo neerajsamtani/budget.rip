@@ -19,7 +19,9 @@ jest.mock('../../components/FinancialConnectionsForm', () => () => (
     <div data-testid="fc-form">FinancialConnectionsForm</div>
 ));
 
-const mockStripePromise = Promise.resolve(null);
+const mockLoadStripe = jest.fn(() => Promise.resolve(null));
+jest.mock('@stripe/stripe-js/pure', () => ({ loadStripe: () => mockLoadStripe() }));
+jest.mock('@stripe/react-stripe-js', () => ({ Elements: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
 const mockConnectedAccounts = [
     { venmo: ['user1'] },
@@ -65,14 +67,15 @@ describe('ConnectedAccountsPage', () => {
     });
 
     describe('Rendering', () => {
-        it('renders page title and connect button', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
-            expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Connected Accounts');
+        it('the connect button is shown without loading Stripe.js', async () => {
+            render(<ConnectedAccountsPage />);
             expect(screen.getByRole('button', { name: /connect a new account/i })).toBeInTheDocument();
+            await waitFor(() => expect(screen.getByText('Net Worth:')).toBeInTheDocument());
+            expect(mockLoadStripe).not.toHaveBeenCalled();
         });
 
         it('renders tables and net worth', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 expect(screen.getByText('Net Worth:')).toBeInTheDocument();
                 expect(screen.getAllByText('$1,000.00').length).toBeGreaterThanOrEqual(1);
@@ -84,7 +87,7 @@ describe('ConnectedAccountsPage', () => {
 
     describe('API Integration', () => {
         it('fetches connected accounts and balances on mount', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 expect(mockAxiosInstance.get).toHaveBeenCalledWith(
                     expect.stringContaining('connected_accounts')
@@ -97,7 +100,7 @@ describe('ConnectedAccountsPage', () => {
 
         it('handles API errors gracefully', async () => {
             mockAxiosInstance.get.mockRejectedValue(new Error('API Error'));
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 expect(screen.getByRole('alert')).toHaveTextContent('could not be loaded');
             });
@@ -108,7 +111,7 @@ describe('ConnectedAccountsPage', () => {
 
     describe('Data Display', () => {
         it('displays venmo and splitwise accounts', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 // Mobile and desktop layouts both render
                 expect(screen.getAllByText(/Venmo - user1/).length).toBeGreaterThan(0);
@@ -117,7 +120,7 @@ describe('ConnectedAccountsPage', () => {
         });
 
         it('displays stripe accounts with status and balance', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 // Mobile and desktop layouts both render
                 expect(screen.getAllByText(/Bank Checking 1234/).length).toBeGreaterThan(0);
@@ -150,7 +153,7 @@ describe('ConnectedAccountsPage', () => {
                 return Promise.resolve({ data: {} });
             });
 
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 expect(screen.getAllByText('$0.00').length).toBeGreaterThan(0);
                 expect(screen.getAllByText(/Balance updated .* \(today\)/).length).toBeGreaterThan(0);
@@ -170,7 +173,7 @@ describe('ConnectedAccountsPage', () => {
                 return Promise.resolve({ data: {} });
             });
 
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 expect(screen.getAllByText(/Balance updated .* \(1 day ago\)/).length).toBeGreaterThan(0);
             });
@@ -182,7 +185,7 @@ describe('ConnectedAccountsPage', () => {
                 if (url.includes('accounts_and_balances')) return Promise.resolve({ data: {} });
                 return Promise.resolve({ data: {} });
             });
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 // Mobile and desktop both show empty state message
                 expect(screen.getAllByText(/No connected accounts found/).length).toBeGreaterThan(0);
@@ -214,7 +217,7 @@ describe('ConnectedAccountsPage', () => {
                 return Promise.resolve({ data: {} });
             });
 
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 // Mobile and desktop layouts both render
                 expect(screen.getAllByText(/NewBank Checking 9999/).length).toBeGreaterThan(0);
@@ -226,8 +229,8 @@ describe('ConnectedAccountsPage', () => {
     });
 
     describe('User Interactions', () => {
-        it('creates a new session when connect button is clicked', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+        it('connecting a bank creates a session and only then loads Stripe.js', async () => {
+            render(<ConnectedAccountsPage />);
             const btn = screen.getByRole('button', { name: /connect a new account/i });
             fireEvent.click(btn);
             await waitFor(() => {
@@ -235,10 +238,12 @@ describe('ConnectedAccountsPage', () => {
                     expect.stringContaining('create-fc-session')
                 );
             });
+            expect(await screen.findByTestId('fc-form')).toBeInTheDocument();
+            expect(mockLoadStripe).toHaveBeenCalledTimes(1);
         });
 
         it('reactivates an inactive account', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 const reactivateBtn = screen.getAllByRole('button', { name: /reactivate/i })[0];
                 fireEvent.click(reactivateBtn);
@@ -252,7 +257,7 @@ describe('ConnectedAccountsPage', () => {
 
         it('refreshes a stripe account when refresh button is clicked', async () => {
             const { toast } = require('sonner');
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
 
             await waitFor(() => {
                 expect(screen.getAllByText(/Bank Checking 1234/).length).toBeGreaterThan(0);
@@ -289,7 +294,7 @@ describe('ConnectedAccountsPage', () => {
         });
 
         it('refreshes a venmo account when refresh button is clicked', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
 
             await waitFor(() => {
                 expect(screen.getAllByText(/Venmo - user1/).length).toBeGreaterThan(0);
@@ -325,7 +330,7 @@ describe('ConnectedAccountsPage', () => {
                 return Promise.resolve({ data: { clientSecret: 'secret' } });
             });
 
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
 
             await waitFor(() => {
                 expect(screen.getAllByText(/Bank Checking 1234/).length).toBeGreaterThan(0);
@@ -351,7 +356,7 @@ describe('ConnectedAccountsPage', () => {
         });
 
         it('inactive stripe accounts have no refresh button', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
 
             await waitFor(() => {
                 const accounts = screen.getAllByText(/Bank Savings 5678/);
@@ -374,7 +379,7 @@ describe('ConnectedAccountsPage', () => {
             // Don't resolve the promise immediately
             mockAxiosInstance.get.mockImplementation(() => new Promise(() => { }));
 
-            const { container } = render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            const { container } = render(<ConnectedAccountsPage />);
 
             // Check for spinner in mobile view
             const spinners = container.querySelectorAll('.animate-spin');
@@ -385,7 +390,7 @@ describe('ConnectedAccountsPage', () => {
             // Don't resolve the promise immediately
             mockAxiosInstance.get.mockImplementation(() => new Promise(() => { }));
 
-            const { container } = render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            const { container } = render(<ConnectedAccountsPage />);
 
             // Check for spinner (loading indicator)
             const spinner = container.querySelector('.animate-spin');
@@ -393,14 +398,14 @@ describe('ConnectedAccountsPage', () => {
         });
 
         it('replaces loading spinner with data after fetch completes', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
 
             await waitFor(() => {
                 expect(screen.getAllByText(/Bank Checking 1234/).length).toBeGreaterThan(0);
             });
 
             // Spinner should be gone
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 expect(screen.getAllByText(/Bank Checking 1234/).length).toBeGreaterThan(0);
             });
@@ -408,16 +413,15 @@ describe('ConnectedAccountsPage', () => {
     });
 
     describe('Accessibility', () => {
-        it('has proper heading and table structure', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
-            expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+        it('accounts are laid out in tables', async () => {
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 expect(screen.getAllByRole('table').length).toBeGreaterThanOrEqual(2);
             });
         });
 
         it('labels refresh controls with the account name', async () => {
-            render(<ConnectedAccountsPage stripePromise={mockStripePromise} />);
+            render(<ConnectedAccountsPage />);
             await waitFor(() => {
                 expect(screen.getAllByRole('button', {
                     name: 'Refresh Bank Checking 1234 account data',

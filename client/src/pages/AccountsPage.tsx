@@ -1,5 +1,4 @@
 import { Segmented } from "@/components/ui/segmented";
-import { Stripe } from "@stripe/stripe-js";
 import React from "react";
 import { useSearchParams } from "react-router-dom";
 import TransactionsLedger from "../components/TransactionsLedger";
@@ -7,7 +6,7 @@ import ConnectedAccountsPage from "./ConnectedAccountsPage";
 
 type View = "accounts" | "transactions";
 
-export default function AccountsPage({ stripePromise }: { stripePromise: Promise<Stripe | null> }) {
+export default function AccountsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const view: View = searchParams.get("view") === "transactions" ? "transactions" : "accounts";
 
@@ -22,7 +21,7 @@ export default function AccountsPage({ stripePromise }: { stripePromise: Promise
                     onChange={next => setSearchParams(next === "accounts" ? {} : { view: next }, { replace: true })}
                 />
             </div>
-            {view === "accounts" ? <ConnectedAccountsPage stripePromise={stripePromise} embedded /> : <TransactionsLedger />}
+            {view === "accounts" ? <ConnectedAccountsPage /> : <TransactionsLedger />}
         </div>
     );
 }

@@ -7,16 +7,18 @@ import { useCategoryColor } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronLeft, ChevronRight, Inbox, SlidersHorizontal } from "lucide-react";
 import { DateTime } from "luxon";
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { NON_SPENDING_CATEGORIES } from "../components/charts/chart-utils";
-import YearCharts from "../components/charts/YearCharts";
 import { EventInterface } from "../components/Event";
 import { Money } from "../components/Money";
 import MultiSelectFilter from "../components/MultiSelectFilter";
 import { useLineItems } from "../contexts/LineItemsContext";
 import { useCategories, useEvents, useMonthlyBreakdown } from "../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
+
+// Charts are only drawn for a year, so recharts (most of this page's code) loads only when one is chosen
+const YearCharts = React.lazy(() => import("../components/charts/YearCharts"));
 
 const DayFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -276,7 +278,7 @@ export default function SpendingPage() {
                 </div>
             </section>
 
-            {unit === "year" && <YearCharts breakdown={breakdown} categories={spendingCategories} year={start.toFormat("yyyy")} events={events} />}
+            {unit === "year" && <Suspense fallback={<div className="flex justify-center py-10"><Spinner size="md" /></div>}><YearCharts breakdown={breakdown} categories={spendingCategories} year={start.toFormat("yyyy")} events={events} /></Suspense>}
 
             <section aria-label="Expenses" className="overflow-hidden rounded-xl border bg-white">
                 <div className="flex items-center justify-between gap-3 border-b px-5 py-3">

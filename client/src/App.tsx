@@ -1,7 +1,6 @@
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { loadStripe } from "@stripe/stripe-js";
 import { Inbox, Landmark, LogOut, PieChart, Settings } from "lucide-react";
 import React, { Suspense } from "react";
 import { Navigate, NavLink, Route, BrowserRouter as Router, Routes } from "react-router-dom";
@@ -17,10 +16,6 @@ const LineItemDetailPage = React.lazy(() => import("./pages/LineItemDetailPage")
 const LoginPage = React.lazy(() => import("./pages/LoginPage"));
 const SettingsPage = React.lazy(() => import("./pages/SettingsPage"));
 const SpendingPage = React.lazy(() => import("./pages/SpendingPage"));
-
-// Call loadStripe outside of a component's render to avoid recreating the Stripe object on every render.
-const STRIPE_PUBLIC_KEY = String(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
-const stripePromise = loadStripe(STRIPE_PUBLIC_KEY);
 
 function useNavItems() {
   const { lineItems } = useLineItems();
@@ -100,7 +95,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<ProtectedRoute><SpendingPage /></ProtectedRoute>} />
               <Route path="/inbox" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />
-              <Route path="/accounts" element={<ProtectedRoute><AccountsPage stripePromise={stripePromise} /></ProtectedRoute>} />
+              <Route path="/accounts" element={<ProtectedRoute><AccountsPage /></ProtectedRoute>} />
               <Route path="/events/:eventId" element={<ProtectedRoute><EventDetailPage /></ProtectedRoute>} />
               <Route path="/line_items/:lineItemId" element={<ProtectedRoute><LineItemDetailPage /></ProtectedRoute>} />
               {/* Where the earlier screens' features now live, so old links and bookmarks still land somewhere useful */}
