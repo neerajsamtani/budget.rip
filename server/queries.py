@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import String, and_, cast, func, or_
@@ -82,7 +82,7 @@ def get_all_line_items(
         if start_date:
             query = query.filter(LineItem.date >= datetime.combine(start_date, time(), UTC))
         if end_date:
-            query = query.filter(LineItem.date < datetime.combine(end_date + timedelta(days=1), time(), UTC))
+            query = query.filter(LineItem.date <= datetime.combine(end_date, time.max, UTC))
 
         query = query.group_by(
             LineItem.id,

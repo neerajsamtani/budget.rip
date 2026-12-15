@@ -832,6 +832,16 @@ class TestLineItemFunctions:
 
         assert [item["description"] for item in response.get_json()["data"]] == ["2024-03-11", "2024-03-10"]
 
+    def test_end_date_on_the_last_representable_day_is_accepted(self, test_client, jwt_token, create_line_item_via_manual):
+        create_line_item_via_manual(date="2024-03-10", description="Coffee")
+
+        response = test_client.get(
+            "/api/line_items", query_string={"end_date": "9999-12-31"}, headers={"Authorization": "Bearer " + jwt_token}
+        )
+
+        assert response.status_code == 200
+        assert [item["description"] for item in response.get_json()["data"]] == ["Coffee"]
+
     def test_invalid_date_is_rejected(self, test_client, jwt_token):
         response = test_client.get(
             "/api/line_items", query_string={"start_date": "03/10/2024"}, headers={"Authorization": "Bearer " + jwt_token}
