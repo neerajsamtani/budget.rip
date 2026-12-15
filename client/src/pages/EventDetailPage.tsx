@@ -16,20 +16,17 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Body, H1 } from "@/components/ui/typography";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Option } from "../components/Autocomplete";
 import { EditEventContent } from "../components/EventDetailsModal";
+import { useEventEditor } from "../hooks/useEventEditor";
 import LineItem, { LineItemCard } from "../components/LineItem";
 import { PageContainer } from "../components/ui/layout";
 import { useIsMobile } from "../components/ui/responsive-dialog";
-import { LineItemInterface } from "../contexts/LineItemsContext";
-import { useCategories, useDeleteEvent, useEvent, useEventLineItems, useLineItems, useTags, useUpdateEvent } from "../hooks/useApi";
-import { calculateEventTotal } from "../utils/eventHelpers";
+import { LineItemInterface, useDeleteEvent, useEvent, useEventLineItems } from "../hooks/useApi";
 import { Money } from "../components/Money";
-import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
+import { DateFormatter } from "../utils/formatters";
 import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
-import { Tag } from "../components/TagsField";
 
 function uniqueValues(values: Array<string | undefined>) {
     return Array.from(new Set(values.filter(Boolean) as string[]));
@@ -70,9 +67,6 @@ function LinkedLineItems({ lineItems, isLoading, error, returnTo }: { lineItems:
                     <LineItemCard
                         key={lineItem.id}
                         lineItem={lineItem}
-                        showCheckBox={false}
-                        isChecked={false}
-                        handleToggle={() => { }}
                         detailPath={detailPath(lineItem.id)}
                     />
                 ))}
@@ -109,98 +103,14 @@ export default function EventDetailPage() {
     const { data: event, isLoading: isLoadingEvent, error: eventError } = useEvent(eventId);
     const { data: lineItemsForEvent = [], isLoading: isLoadingLineItemsForEvent, error: lineItemsError } = useEventLineItems(eventId);
 
-    const [isEditing, setIsEditing] = useState(false);
-    const [name, setName] = useState("");
-    const [category, setCategory] = useState("");
-    const [tags, setTags] = useState<Tag[]>([]);
-    const [overrideDate, setOverrideDate] = useState("");
-    const [isDuplicateTransaction, setIsDuplicateTransaction] = useState(false);
-    const [editingLineItemIds, setEditingLineItemIds] = useState<string[]>([]);
     const [showMoreActions, setShowMoreActions] = useState(false);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
     const deleteEventMutation = useDeleteEvent();
-    const updateEventMutation = useUpdateEvent();
-    const { data: existingTags, isLoading: isLoadingTags } = useTags();
-    const { data: categories = [], isLoading: isLoadingCategories, isError: isCategoriesError } = useCategories();
-    const { data: unreviewedLineItems = [] } = useLineItems({ onlyLineItemsToReview: true, enabled: isEditing });
-
-    useEffect(() => {
-        if (!event) return;
-        setName(event.name);
-        setCategory(event.category);
-        setTags((event.tags || []).map((tagName, index) => ({ id: `existing-${index}`, text: tagName })));
-        setOverrideDate("");
-        setIsDuplicateTransaction(event.is_duplicate_transaction || false);
-        setEditingLineItemIds(event.line_items);
-    }, [event]);
-
-    const currentLineItems = useMemo(() => {
-        const fromEvent = lineItemsForEvent.filter(lineItem => editingLineItemIds.includes(lineItem.id));
-        const fromUnreviewed = unreviewedLineItems.filter(lineItem => editingLineItemIds.includes(lineItem.id));
-        return [...fromEvent, ...fromUnreviewed];
-    }, [lineItemsForEvent, unreviewedLineItems, editingLineItemIds]);
-
-    const availableLineItems = useMemo(() => {
-        const removedFromEvent = lineItemsForEvent.filter(lineItem => !editingLineItemIds.includes(lineItem.id));
-        const unreviewed = unreviewedLineItems.filter(lineItem => !editingLineItemIds.includes(lineItem.id));
-        return [...removedFromEvent, ...unreviewed];
-    }, [lineItemsForEvent, unreviewedLineItems, editingLineItemIds]);
-
-    const tagOptions: Option[] = (existingTags || [])
-        .filter(tag => !tags.some(selectedTag => selectedTag.text === tag.name))
-        .map(tag => ({ value: tag.id, label: tag.name }));
-
-    const lineItemOptions: Option[] = availableLineItems.map(lineItem => ({
-        value: lineItem.id,
-        label: `${lineItem.description} - ${DateFormatter.format(lineItem.date * 1000)} (${CurrencyFormatter.format(Math.abs(lineItem.amount))})`,
-    }));
-
-    const total = useMemo(
-        () => calculateEventTotal(isEditing ? currentLineItems : lineItemsForEvent, isDuplicateTransaction),
-        [currentLineItems, lineItemsForEvent, isDuplicateTransaction, isEditing]
-    );
-    const disableSave = !name || !category || category === "All" || editingLineItemIds.length === 0;
+    const { isEditing, startEditing, formProps } = useEventEditor(event, lineItemsForEvent, () => {});
     const paymentMethods = uniqueValues(lineItemsForEvent.map(lineItem => lineItem.payment_method));
     const responsibleParties = uniqueValues(lineItemsForEvent.map(lineItem => lineItem.responsible_party));
-
-    const cancelEditing = () => {
-        if (!event) return;
-        setName(event.name);
-        setCategory(event.category);
-        setTags((event.tags || []).map((tagName, index) => ({ id: `existing-${index}`, text: tagName })));
-        setOverrideDate("");
-        setIsDuplicateTransaction(event.is_duplicate_transaction || false);
-        setEditingLineItemIds(lineItemsForEvent.map(lineItem => lineItem.id));
-        setIsEditing(false);
-    };
-
-    const saveChanges = () => {
-        if (!event) return;
-        if (disableSave) {
-            showErrorToast(new Error("Please fill in all required fields and ensure at least one line item"));
-            return;
-        }
-
-        updateEventMutation.mutate({
-            eventId: event.id,
-            name,
-            category,
-            line_items: editingLineItemIds,
-            date: overrideDate || undefined,
-            is_duplicate_transaction: isDuplicateTransaction,
-            tags: tags.map(tag => tag.text),
-        }, {
-            onSuccess: () => {
-                showSuccessToast(name, "Updated Event");
-                setIsEditing(false);
-            },
-            onError: (error) => {
-                showErrorToast(error);
-            }
-        });
-    };
 
     const deleteEvent = () => {
         if (!event) return;
@@ -268,7 +178,7 @@ export default function EventDetailPage() {
                         </div>
                     </div>
                     <div className="flex w-full items-start justify-end gap-2 sm:w-auto">
-                        <Button variant="secondary" size="sm" onClick={() => setIsEditing(true)} className="flex-1 sm:flex-none">
+                        <Button variant="secondary" size="sm" onClick={startEditing} className="flex-1 sm:flex-none">
                             <Pencil className="h-4 w-4" />
                             Edit
                         </Button>
@@ -322,43 +232,10 @@ export default function EventDetailPage() {
                 {isEditing ? (
                     <div className="rounded-xl border bg-white p-4 md:p-6">
                         <EditEventContent
-                            name={name}
-                            setName={setName}
-                            category={category}
-                            setCategory={setCategory}
-                            categories={categories}
-                            isLoadingCategories={isLoadingCategories}
-                            isCategoriesError={isCategoriesError}
-                            tags={tags}
-                            tagOptions={tagOptions}
-                            isLoadingTags={isLoadingTags}
-                            onRemoveTag={(tagId) => setTags(tags.filter(tag => tag.id !== tagId))}
-                            onAddTag={(option) => {
-                                if (!tags.some(tag => tag.text === option.label)) {
-                                    setTags([...tags, { id: option.value, text: option.label }]);
-                                }
-                            }}
-                            overrideDate={overrideDate}
-                            setOverrideDate={setOverrideDate}
-                            isDuplicateTransaction={isDuplicateTransaction}
-                            setIsDuplicateTransaction={setIsDuplicateTransaction}
-                            currentLineItems={currentLineItems}
-                            availableLineItems={availableLineItems}
-                            lineItemOptions={lineItemOptions}
+                            {...formProps}
                             isLoadingLineItemsForEvent={isLoadingLineItemsForEvent}
-                            onRemoveLineItem={(lineItemId) => setEditingLineItemIds(prev => prev.filter(id => id !== lineItemId))}
-                            onAddLineItem={(lineItemId) => {
-                                if (!editingLineItemIds.includes(lineItemId)) {
-                                    setEditingLineItemIds(prev => [...prev, lineItemId]);
-                                }
-                            }}
-                            total={total}
-                            disableSave={disableSave}
-                            isSaving={updateEventMutation.isPending}
                             isMobile={isMobile}
                             titleAsDialog={false}
-                            onCancel={cancelEditing}
-                            onSave={saveChanges}
                         />
                     </div>
                 ) : (

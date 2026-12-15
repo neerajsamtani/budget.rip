@@ -3,10 +3,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Search, SlidersHorizontal } from "lucide-react";
-import { DateTime } from "luxon";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useLineItems } from "../hooks/useApi";
+import { useLineItemPages } from "../hooks/useApi";
+import { groupByDay } from "../utils/formatters";
 import { transactionText } from "../utils/stringHelpers";
 import { Money } from "./Money";
 import PaymentMethodFilter from "./PaymentMethodFilter";
@@ -21,24 +21,15 @@ export default function TransactionsLedger() {
     const [endDate, setEndDate] = useState("");
     const [filtersOpen, setFiltersOpen] = useState(false);
     const filterCount = [paymentMethod !== "All", !!startDate, !!endDate].filter(Boolean).length;
-    const { data: allLineItems = [], isLoading, error } = useLineItems({ paymentMethod });
-
-    const days = useMemo(() => {
-        const words = search.trim().toLowerCase();
-        const groups = new Map<string, typeof allLineItems>();
-        allLineItems
-            .filter(lineItem => {
-                const date = DateTime.fromSeconds(lineItem.date, { zone: "utc" }).toISODate() ?? "";
-                return (!words || [lineItem.description, lineItem.responsible_party, Math.abs(lineItem.amount).toFixed(2)].some(field => field?.toLowerCase().includes(words)))
-                    && (!startDate || date >= startDate)
-                    && (!endDate || date <= endDate);
-            })
-            .forEach(lineItem => {
-                const day = DayFormatter.format(lineItem.date * 1000);
-                groups.set(day, [...(groups.get(day) ?? []), lineItem]);
-            });
-        return [...groups];
-    }, [allLineItems, search, startDate, endDate]);
+    // Search once typing pauses, rather than asking the server on every keystroke
+    const [submittedSearch, setSubmittedSearch] = useState("");
+    useEffect(() => {
+        const timeout = setTimeout(() => setSubmittedSearch(search.trim()), 300);
+        return () => clearTimeout(timeout);
+    }, [search]);
+    const { data, isLoading, error, hasNextPage, fetchNextPage, isFetchingNextPage } =
+        useLineItemPages({ paymentMethod, search: submittedSearch, startDate, endDate });
+    const days = useMemo(() => groupByDay(data?.pages.flat() ?? [], DayFormatter), [data]);
 
     return (
         <div className="space-y-4">
@@ -100,6 +91,13 @@ export default function TransactionsLedger() {
                     </section>
                 ))}
             </div>
+            {hasNextPage && (
+                <div className="flex justify-center">
+                    <Button type="button" variant="outline" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+                        {isFetchingNextPage ? <Spinner size="sm" /> : "Show more"}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 }

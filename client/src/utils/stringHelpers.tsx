@@ -1,4 +1,4 @@
-import type { LineItemInterface } from '../contexts/LineItemsContext';
+import type { LineItemInterface } from "@/hooks/useApi";
 
 function isAlphanumeric(str: string) {
     return /^[a-zA-Z0-9]+$/.test(str);

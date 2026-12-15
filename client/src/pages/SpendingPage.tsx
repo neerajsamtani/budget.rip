@@ -7,16 +7,17 @@ import { useCategoryColor } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronLeft, ChevronRight, Inbox, SlidersHorizontal } from "lucide-react";
 import { DateTime } from "luxon";
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { NON_SPENDING_CATEGORIES } from "../components/charts/chart-utils";
-import YearCharts from "../components/charts/YearCharts";
-import { EventInterface } from "../components/Event";
+import type { EventInterface } from "@/hooks/useApi";
 import { Money } from "../components/Money";
 import MultiSelectFilter from "../components/MultiSelectFilter";
-import { useLineItems } from "../contexts/LineItemsContext";
-import { useCategories, useEvents, useMonthlyBreakdown } from "../hooks/useApi";
+import { useCategories, useEvents, useMonthlyBreakdown, useUnfiledLineItems } from "../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
+
+// Charts are only drawn for a year, so recharts (most of this page's code) loads only when one is chosen
+const YearCharts = React.lazy(() => import("../components/charts/YearCharts"));
 
 const DayFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -127,7 +128,7 @@ export default function SpendingPage() {
     const { data: events = [], isPending } = useEvents(start.toUnixInteger(), end.toUnixInteger());
     const { data: breakdown = {} } = useMonthlyBreakdown();
     const { data: allCategories = [] } = useCategories();
-    const { lineItems } = useLineItems();
+    const { data: unfiledLineItems = [] } = useUnfiledLineItems();
     const categoryColor = useCategoryColor();
     const isCurrent = start.hasSame(DateTime.utc(), unit);
     const periodName = unit === "year" ? start.toFormat("yyyy") : start.toFormat("LLLL");
@@ -145,7 +146,7 @@ export default function SpendingPage() {
     const rentIncluded = spendingCategories.includes("Rent");
     const filterCount = (tag.trim() ? 1 : 0) + (chosenCategories ? 1 : 0);
 
-    const unfiled = lineItems.filter(lineItem => DateTime.fromSeconds(lineItem.date, { zone: "utc" }).hasSame(start, unit)).length;
+    const unfiled = unfiledLineItems.filter(lineItem => DateTime.fromSeconds(lineItem.date, { zone: "utc" }).hasSame(start, unit)).length;
 
     const { categories, total, income, cashFlow, averageMonth, averageBasis, monthsInPeriod, spendingEvents } = useMemo(() => {
         const words = tag.trim().toLowerCase();
@@ -276,7 +277,7 @@ export default function SpendingPage() {
                 </div>
             </section>
 
-            {unit === "year" && <YearCharts breakdown={breakdown} categories={spendingCategories} year={start.toFormat("yyyy")} events={events} />}
+            {unit === "year" && <Suspense fallback={<div className="flex justify-center py-10"><Spinner size="md" /></div>}><YearCharts breakdown={breakdown} categories={spendingCategories} year={start.toFormat("yyyy")} events={events} /></Suspense>}
 
             <section aria-label="Expenses" className="overflow-hidden rounded-xl border bg-white">
                 <div className="flex items-center justify-between gap-3 border-b px-5 py-3">

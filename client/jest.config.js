@@ -70,7 +70,7 @@ export default {
 
     // Transform ignore patterns
     transformIgnorePatterns: [
-        'node_modules/(?!(axios|msw)/)'
+        'node_modules/(?!(axios)/)'
     ],
 
     // Global setup to suppress deprecation warnings

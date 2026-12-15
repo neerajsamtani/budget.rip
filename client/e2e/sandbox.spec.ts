@@ -3,9 +3,10 @@ import { logIn, spendingMonthOf } from './helpers'
 
 // Data comes from server/sandbox/data.py
 
-// How many transactions the navigation says are left in the Inbox
+// How many transactions the navigation says are left in the Inbox, once they've loaded
 async function inboxCount(page: Page): Promise<number> {
   const link = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: /^Inbox/ })
+  await expect(link).toHaveText(/^Inbox\d+$/)
   return Number((await link.textContent())?.replace('Inbox', ''))
 }
 
@@ -87,7 +88,7 @@ test('connected accounts list the fake providers and bank balances', async ({ pa
 test('filing a dinner with the friend\'s payback records one expense at the shared cost', async ({ page }) => {
   await page.goto('/inbox')
   const inboxLink = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: /^Inbox/ })
-  const before = Number((await inboxLink.textContent())?.replace('Inbox', ''))
+  const before = await inboxCount(page)
 
   const nopa = page.getByRole('button', { name: /^Nopa/ }).first()
   const spending = await spendingMonthOf(nopa)
@@ -153,7 +154,15 @@ test('the ledger lists filed and unfiled transactions, and old links land on the
   await page.goto('/line_items')
 
   await expect(page).toHaveURL(/\/accounts\?view=transactions$/)
+  // The sandbox has more transactions than one page holds
+  const transactions = page.locator('main a[href^="/line_items/"]')
+  await expect(transactions).toHaveCount(100)
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect.poll(() => transactions.count()).toBeGreaterThan(100)
+
+  // The server searches every transaction, not just the pages loaded
   await page.getByRole('searchbox', { name: 'Search' }).fill('pizza')
+  await expect(transactions.filter({ hasNotText: 'pizza night' })).toHaveCount(0)
   // Older pizza nights are filed by the seed; recent ones wait in the Inbox
   const pizzas = page.getByRole('link', { name: /pizza night/ })
   await expect(pizzas.filter({ hasText: 'Unfiled' }).first()).toBeVisible()

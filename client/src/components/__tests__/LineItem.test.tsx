@@ -22,33 +22,6 @@ describe('LineItem', () => {
             expect(screen.queryByText('Out')).not.toBeInTheDocument();
         });
 
-        it('checkbox is rendered when showCheckBox is true', () => {
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-            expect(checkbox).toBeInTheDocument();
-        });
-
-        it('checkbox is not rendered when showCheckBox is false', () => {
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={false} /></tbody></table>
-            );
-
-            const checkbox = screen.queryByRole('checkbox');
-            expect(checkbox).not.toBeInTheDocument();
-        });
-
-        it('checkbox is not rendered when showCheckBox is not provided', () => {
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} /></tbody></table>
-            );
-
-            const checkbox = screen.queryByRole('checkbox');
-            expect(checkbox).not.toBeInTheDocument();
-        });
-
         it('date is formatted correctly', () => {
             render(
                 <table><tbody><LineItem lineItem={mockLineItem} /></tbody></table>
@@ -60,19 +33,7 @@ describe('LineItem', () => {
 
         it('table cells are rendered in correct order', () => {
             render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} /></tbody></table>
-            );
-
-            const cells = screen.getAllByRole('cell');
-            expect(cells).toHaveLength(4); // checkbox + 3 data cells
-            expect(cells[1]).toHaveTextContent('Jan 1, 2022');
-            expect(cells[2]).toHaveTextContent('Test transactioncredit_card•Test Store');
-            expect(cells[3]).toHaveTextContent('$50.00');
-        });
-
-        it('table cells are rendered without checkbox column when showCheckBox is false', () => {
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={false} /></tbody></table>
+                <table><tbody><LineItem lineItem={mockLineItem} /></tbody></table>
             );
 
             const cells = screen.getAllByRole('cell');
@@ -106,73 +67,7 @@ describe('LineItem', () => {
         });
     });
 
-    describe('Checkbox State Management', () => {
-        it('checkbox is checked when isChecked is true', () => {
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} isChecked={true} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-            expect(checkbox).toBeChecked();
-        });
-
-        it('checkbox is unchecked when isChecked is false', () => {
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} isChecked={false} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-            expect(checkbox).not.toBeChecked();
-        });
-
-        it('checkbox is unchecked by default when isChecked is not provided', () => {
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-            expect(checkbox).not.toBeChecked();
-        });
-    });
-
     describe('User Interactions', () => {
-        it('onToggle is called with line item id when checkbox is clicked', async () => {
-            const mockToggle = jest.fn();
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} onToggle={mockToggle} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-            await userEvent.click(checkbox);
-
-            expect(mockToggle).toHaveBeenCalledTimes(1);
-            expect(mockToggle).toHaveBeenCalledWith(mockLineItem.id);
-        });
-
-        it('multiple checkbox clicks call onToggle multiple times', async () => {
-            const mockToggle = jest.fn();
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} onToggle={mockToggle} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-            await userEvent.click(checkbox);
-            await userEvent.click(checkbox);
-
-            expect(mockToggle).toHaveBeenCalledTimes(2);
-        });
-
-        it('focus is maintained after checkbox interaction', async () => {
-            const mockToggle = jest.fn();
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} onToggle={mockToggle} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-            await userEvent.click(checkbox);
-            expect(checkbox).toHaveFocus();
-        });
-
         it('view details action opens the detail path', async () => {
             render(
                 <table><tbody><LineItem lineItem={mockLineItem} detailPath="/line_items/1" /></tbody></table>
@@ -201,8 +96,6 @@ describe('LineItem', () => {
             render(
                 <LineItemCard
                     lineItem={mockLineItem}
-                    isChecked={false}
-                    handleToggle={() => { }}
                     detailPath="/line_items/1"
                 />
             );
@@ -214,17 +107,6 @@ describe('LineItem', () => {
             });
         });
 
-        it('checkbox click toggles selection without opening detail path', async () => {
-            const mockToggle = jest.fn();
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} onToggle={mockToggle} detailPath="/line_items/1" /></tbody></table>
-            );
-
-            await userEvent.click(screen.getByRole('checkbox'));
-
-            expect(mockToggle).toHaveBeenCalledWith(mockLineItem.id);
-            expect(window.location.pathname).toBe('/');
-        });
     });
 
     describe('Date Formatting', () => {
@@ -265,7 +147,6 @@ describe('LineItem', () => {
                 description: 'Cash transaction',
                 responsible_party: 'Local Store',
                 amount: 25.50,
-                isSelected: false,
             };
 
             render(
@@ -324,26 +205,16 @@ describe('LineItem', () => {
     describe('Accessibility', () => {
         it('table structure is proper', () => {
             render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} /></tbody></table>
+                <table><tbody><LineItem lineItem={mockLineItem} /></tbody></table>
             );
 
             const row = screen.getByRole('row');
             expect(row).toBeInTheDocument();
         });
 
-        it('checkbox has proper accessibility attributes', () => {
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-            expect(checkbox).toBeInTheDocument();
-            expect(checkbox).toHaveAttribute('role', 'checkbox');
-        });
-
         it('table cell structure is maintained', () => {
             render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} /></tbody></table>
+                <table><tbody><LineItem lineItem={mockLineItem} /></tbody></table>
             );
 
             const cells = screen.getAllByRole('cell');
@@ -355,15 +226,6 @@ describe('LineItem', () => {
     });
 
     describe('Edge Cases', () => {
-        it('checkbox defaults to unchecked when isChecked is not provided', () => {
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-            expect(checkbox).not.toBeChecked();
-        });
-
         it('line item with missing properties is handled correctly', () => {
             const incompleteLineItem = {
                 _id: 'incomplete',
@@ -378,38 +240,6 @@ describe('LineItem', () => {
 
             // Should render without crashing
             expect(screen.getByText('Jan 1, 2022')).toBeInTheDocument();
-        });
-
-        it('rapid checkbox interactions are handled correctly', async () => {
-            const mockToggle = jest.fn();
-            render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} onToggle={mockToggle} /></tbody></table>
-            );
-
-            const checkbox = screen.getByRole('checkbox');
-
-            // Rapid clicks
-            await userEvent.click(checkbox);
-            await userEvent.click(checkbox);
-            await userEvent.click(checkbox);
-
-            expect(mockToggle).toHaveBeenCalledTimes(3);
-        });
-
-        it('selection state updates when isChecked prop changes', () => {
-            const { rerender } = render(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} isChecked={false} /></tbody></table>
-            );
-
-            let checkbox = screen.getByRole('checkbox');
-            expect(checkbox).not.toBeChecked();
-
-            rerender(
-                <table><tbody><LineItem lineItem={mockLineItem} showCheckBox={true} isChecked={true} /></tbody></table>
-            );
-
-            checkbox = screen.getByRole('checkbox');
-            expect(checkbox).toBeChecked();
         });
     });
 });

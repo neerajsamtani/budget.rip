@@ -3,7 +3,7 @@ import { useCategoryColor } from "@/lib/category-colors";
 import { Table2 } from "lucide-react";
 import React, { useMemo, useState } from "react";
 import { MonthlyBreakdownData } from "../../hooks/useApi";
-import { EventInterface } from "../Event";
+import type { EventInterface } from "@/hooks/useApi";
 import { buildChartConfig, filterByCategories, filterByYear } from "./chart-utils";
 import CumulativeSpendingChart from "./CumulativeSpendingChart";
 import SpendingDrillDown from "./SpendingDrillDown";

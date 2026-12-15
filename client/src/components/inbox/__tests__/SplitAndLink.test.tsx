@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event';
 import React, { useState } from 'react';
-import { LineItemInterface } from '../../../contexts/LineItemsContext';
+import type { LineItemInterface } from "@/hooks/useApi";
 import { mockAxiosInstance, render, screen, waitFor, within } from '../../../utils/test-utils';
 import { SplitAndLink } from '../SplitAndLink';
 
@@ -182,6 +182,21 @@ describe('SplitAndLink', () => {
         await userEvent.click(await screen.findByRole('button', { name: 'Alex' }));
 
         expect(screen.getByRole('status')).toHaveTextContent('Alex already paid you back $45.00 on Venmo. Link that payment instead of splitting with Alex again.');
+    });
+
+    it('a friend known only by email can be chosen', async () => {
+        mockAxiosInstance.get.mockImplementation(async (url: string) => {
+            if (url === 'api/splitwise/current-user') return { data: { data: { id: 1 } } };
+            if (url === 'api/splitwise/friends') return { data: { data: [{ id: 7, first_name: null, last_name: null, name: 'kim@example.com', email: 'kim@example.com' }] } };
+            return { data: { data: [] } };
+        });
+        render(<Harness />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Split on Splitwise' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'kim@example.com' }));
+
+        expect(screen.getByRole('button', { name: 'kim@example.com' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 
     it('the link picker lists likely matches before everything else', async () => {

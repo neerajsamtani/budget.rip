@@ -20,27 +20,15 @@ export default defineConfig({
     tailwindcss()
   ],
   publicDir: 'public',
-  define: {
-    global: 'globalThis',
-  },
   resolve: {
     alias: {
-      buffer: 'buffer',
-      stream: 'stream-browserify',
-      assert: 'assert',
       "@": path.resolve(__dirname, "./src"),
     }
   },
+  // No manualChunks: naming recharts' chunk pulled its shared dependencies (clsx, React's CommonJS wrappers) in
+  // with it, so every page preloaded the charts. Rollup's own split keeps them with the pages that draw charts.
   build: {
     outDir: 'dist',
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-          charts: ['recharts']
-        }
-      }
-    }
   },
   server: {
     host: 'dev.localhost',

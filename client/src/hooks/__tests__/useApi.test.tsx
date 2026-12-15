@@ -33,7 +33,10 @@ import {
     useEventLineItems,
     useLineItem,
     useEvents,
-    useLineItems,
+    LINE_ITEM_PAGE_SIZE,
+    useLineItemPages,
+    useRemoveUnfiledLineItems,
+    useUnfiledLineItems,
     useLogin,
     useLogout,
     useMonthlyBreakdown,
@@ -71,9 +74,9 @@ describe('useApi hooks', () => {
 
         it('lineItems query key includes filter parameters', () => {
             expect(queryKeys.lineItem('line-123')).toEqual(['lineItem', 'line-123']);
-            expect(queryKeys.lineItems({ onlyLineItemsToReview: true })).toEqual(['lineItems', { onlyLineItemsToReview: true }]);
-            expect(queryKeys.lineItems({ paymentMethod: 'cash' })).toEqual(['lineItems', { paymentMethod: 'cash' }]);
-            expect(queryKeys.lineItems()).toEqual(['lineItems', undefined]);
+            const filters = { paymentMethod: 'cash', search: '', startDate: '', endDate: '' };
+            expect(queryKeys.unfiledLineItems()).toEqual(['lineItems', 'unfiled']);
+            expect(queryKeys.lineItemPages(filters)).toEqual(['lineItems', 'pages', filters]);
         });
 
         it('eventLineItems query key includes event ID', () => {
@@ -171,71 +174,68 @@ describe('useApi hooks', () => {
         });
     });
 
-    describe('useLineItems', () => {
-        it('line items are fetched without parameters', async () => {
+    describe('useUnfiledLineItems', () => {
+        it('only line items waiting to be filed are fetched', async () => {
             const mockLineItems = [{ id: '1', description: 'Item 1', amount: 50 }];
             mockGet.mockResolvedValue({ data: { data: mockLineItems } });
 
-            const { result } = renderHook(() => useLineItems(), { wrapper: createWrapper() });
+            const { result } = renderHook(() => useUnfiledLineItems(), { wrapper: createWrapper() });
 
             await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-            expect(mockGet).toHaveBeenCalledWith('api/line_items', { params: {} });
+            expect(mockGet).toHaveBeenCalledWith('api/line_items', { params: { only_line_items_to_review: true } });
             expect(result.current.data).toEqual(mockLineItems);
         });
 
-        it('fetches line items with onlyLineItemsToReview filter', async () => {
+        it('filed line items leave the inbox before the refetch lands', async () => {
+            const queryClient = createTestQueryClient();
+            queryClient.setQueryDefaults(['lineItems'], { gcTime: 60_000 });
+            queryClient.setQueryData(queryKeys.unfiledLineItems(), [{ id: 'line-1' }, { id: 'line-2' }, { id: 'line-3' }]);
+            const { result } = renderHook(() => useRemoveUnfiledLineItems(), { wrapper: createWrapper(queryClient) });
+
+            act(() => result.current(['line-1', 'line-3']));
+
+            expect(queryClient.getQueryData<Array<{ id: string }>>(queryKeys.unfiledLineItems())).toEqual([{ id: 'line-2' }]);
+        });
+    });
+
+    describe('useLineItemPages', () => {
+        const noFilters = { paymentMethod: 'All', search: '', startDate: '', endDate: '' };
+
+        it('the first page is fetched with no filters when none are set', async () => {
             mockGet.mockResolvedValue({ data: { data: [] } });
 
-            const { result } = renderHook(() => useLineItems({ onlyLineItemsToReview: true }), {
-                wrapper: createWrapper(),
-            });
+            const { result } = renderHook(() => useLineItemPages(noFilters), { wrapper: createWrapper() });
 
             await waitFor(() => expect(result.current.isSuccess).toBe(true));
+            expect(mockGet).toHaveBeenCalledWith('api/line_items', { params: { limit: LINE_ITEM_PAGE_SIZE } });
+            expect(result.current.hasNextPage).toBe(false);
+        });
 
+        it('filters are sent to the server', async () => {
+            mockGet.mockResolvedValue({ data: { data: [] } });
+            const filters = { paymentMethod: 'Chase', search: 'coffee', startDate: '2024-01-01', endDate: '2024-01-31' };
+
+            const { result } = renderHook(() => useLineItemPages(filters), { wrapper: createWrapper() });
+
+            await waitFor(() => expect(result.current.isSuccess).toBe(true));
             expect(mockGet).toHaveBeenCalledWith('api/line_items', {
-                params: { only_line_items_to_review: true },
+                params: { limit: LINE_ITEM_PAGE_SIZE, payment_method: 'Chase', search: 'coffee', start_date: '2024-01-01', end_date: '2024-01-31' },
             });
         });
 
-        it('fetches line items with payment method filter', async () => {
-            mockGet.mockResolvedValue({ data: { data: [] } });
+        it('a full page means there is another, fetched from where the last one ended', async () => {
+            const page = (start: number, count: number) => Array.from({ length: count }, (_, i) => ({ id: `li-${start + i}` }));
+            mockGet
+                .mockResolvedValueOnce({ data: { data: page(0, LINE_ITEM_PAGE_SIZE) } })
+                .mockResolvedValueOnce({ data: { data: page(LINE_ITEM_PAGE_SIZE, 3) } });
 
-            const { result } = renderHook(() => useLineItems({ paymentMethod: 'Chase Debit Card' }), {
-                wrapper: createWrapper(),
-            });
+            const { result } = renderHook(() => useLineItemPages(noFilters), { wrapper: createWrapper() });
+            await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+            await act(async () => { await result.current.fetchNextPage(); });
 
-            await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-            expect(mockGet).toHaveBeenCalledWith('api/line_items', {
-                params: { payment_method: 'Chase Debit Card' },
-            });
-        });
-
-        it('does not include payment method when set to "All"', async () => {
-            mockGet.mockResolvedValue({ data: { data: [] } });
-
-            const { result } = renderHook(() => useLineItems({ paymentMethod: 'All' }), {
-                wrapper: createWrapper(),
-            });
-
-            await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-            expect(mockGet).toHaveBeenCalledWith('api/line_items', { params: {} });
-        });
-
-        it('fetches line items to review', async () => {
-            mockGet.mockResolvedValue({ data: { data: [] } });
-
-            const { result } = renderHook(() => useLineItems({ onlyLineItemsToReview: true }), {
-                wrapper: createWrapper(),
-            });
-
-            await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-            expect(mockGet).toHaveBeenCalledWith('api/line_items', {
-                params: { only_line_items_to_review: true },
-            });
+            expect(mockGet).toHaveBeenLastCalledWith('api/line_items', { params: { limit: LINE_ITEM_PAGE_SIZE, offset: LINE_ITEM_PAGE_SIZE } });
+            await waitFor(() => expect(result.current.data?.pages.flat()).toHaveLength(LINE_ITEM_PAGE_SIZE + 3));
+            expect(result.current.hasNextPage).toBe(false);
         });
     });
 
@@ -393,7 +393,7 @@ describe('useApi hooks', () => {
         it('a failed create leaves the line items listed where they were', async () => {
             mockPost.mockRejectedValue(new Error('Create failed'));
             const queryClient = createTestQueryClient();
-            const lineItemsQueryKey = queryKeys.lineItems({ onlyLineItemsToReview: true });
+            const lineItemsQueryKey = queryKeys.unfiledLineItems();
             queryClient.setQueryDefaults(['lineItems'], { gcTime: 60_000 });
             queryClient.setQueryData(lineItemsQueryKey, [{ id: 'line-1' }, { id: 'line-2' }, { id: 'line-3' }]);
             const wrapper = ({ children }: { children: React.ReactNode }) => (

@@ -9,7 +9,7 @@ jest.mock('../../components/TransactionsLedger', () => ({ __esModule: true, defa
 describe('AccountsPage', () => {
     it('shows accounts first and the transactions ledger when chosen, remembering the choice in the URL', async () => {
         window.history.pushState({}, '', '/accounts');
-        render(<AccountsPage stripePromise={Promise.resolve(null)} />);
+        render(<AccountsPage />);
 
         expect(screen.getByText('Connected accounts')).toBeInTheDocument();
         await userEvent.click(screen.getByRole('radio', { name: 'Transactions' }));

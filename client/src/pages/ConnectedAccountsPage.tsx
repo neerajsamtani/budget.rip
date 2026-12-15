@@ -3,23 +3,41 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Elements } from "@stripe/react-stripe-js";
+import type { Stripe } from "@stripe/stripe-js";
+import { loadStripe } from "@stripe/stripe-js/pure";
 import { FinancialConnectionsSession } from "@stripe/stripe-js/types/api";
-import { Stripe } from "@stripe/stripe-js/types/stripe-js";
 import { RefreshCw } from "lucide-react";
 import React, { useState } from "react";
 import { toast } from "sonner";
 import FinancialConnectionsForm from "../components/FinancialConnectionsForm";
-import { PageContainer, PageHeader } from "../components/ui/layout";
+import { PageContainer } from "../components/ui/layout";
 import { StatusBadge } from "../components/ui/status-badge";
-import { Body, H1, H4 } from "../components/ui/typography";
+import { Body, H4 } from "../components/ui/typography";
 import { ConnectedAccount, StripeAccount, useAccountsAndBalances, useConnectedAccounts, useCreateFinancialConnectionsSession, useRefreshAccount, useRelinkAccount, useSubscribeToAccount } from "../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
 
 const BALANCE_OUTDATED_AFTER_DAYS = 7;
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
-// Embedded under the Accounts page's own header, so it drops its heading and outer padding
-export default function ConnectedAccountsPage({ stripePromise, embedded = false }: { stripePromise: Promise<Stripe | null>; embedded?: boolean }) {
+// Stripe.js is over 1 MB, so it loads only once someone starts connecting a bank. The pure entry point doesn't
+// inject the script on import, and Elements needs the same promise on every render.
+let stripePromise: Promise<Stripe | null> | undefined;
+const getStripe = () => (stripePromise ??= loadStripe(String(import.meta.env.VITE_STRIPE_PUBLIC_KEY)));
+
+function AccountNameWithTooltip({ name, id }: { name: string; id: string }) {
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <span>{name}</span>
+            </TooltipTrigger>
+            <TooltipContent>
+                Account ID: {id}
+            </TooltipContent>
+        </Tooltip>
+    );
+}
+
+export default function ConnectedAccountsPage() {
     const [clientSecret, setClientSecret] = useState("");
     const [stripeAccounts, setStripeAccounts] = useState<FinancialConnectionsSession.Account[]>([])
     const [refreshingAccountId, setRefreshingAccountId] = useState<string | null>(null)
@@ -97,7 +115,7 @@ export default function ConnectedAccountsPage({ stripePromise, embedded = false 
     })
     const hasNetWorth = accountsAndBalances !== undefined && !isLoadingBalances && !hasMissingActiveBalance
     const netWorth = hasNetWorth
-        ? activeBalanceEntries.reduce((total, account) => total + account.balance, 0)
+        ? activeBalanceEntries.reduce((total, account) => total + (account.balance ?? 0), 0)
         : null
 
     const hasQueryError = isAccountsError || isBalancesError
@@ -181,17 +199,6 @@ export default function ConnectedAccountsPage({ stripePromise, embedded = false 
         // clientSecret,
         appearance,
     };
-
-    const AccountNameWithTooltip = ({ name, id }: { name: string; id: string }) => (
-        <Tooltip>
-            <TooltipTrigger asChild>
-                <span>{name}</span>
-            </TooltipTrigger>
-            <TooltipContent>
-                Account ID: {id}
-            </TooltipContent>
-        </Tooltip>
-    );
 
     const renderConnectedAccount = (connectedAccount: ConnectedAccount) => {
         // Handle Venmo data (array)
@@ -440,15 +447,7 @@ export default function ConnectedAccountsPage({ stripePromise, embedded = false 
     };
 
     return (
-        <PageContainer className={embedded ? "p-0 md:p-0" : undefined}>
-            {!embedded && (
-                <PageHeader>
-                    <H1>Connected Accounts</H1>
-                    <Body className="text-muted-foreground">
-                        Manage your linked financial accounts and view balances
-                    </Body>
-                </PageHeader>
-            )}
+        <PageContainer className="p-0 md:p-0">
 
             {hasQueryError && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -490,7 +489,7 @@ export default function ConnectedAccountsPage({ stripePromise, embedded = false 
                                 </Button>
                             </div>
                         ) : (
-                            <Elements options={options} stripe={stripePromise}>
+                            <Elements options={options} stripe={getStripe()}>
                                 <FinancialConnectionsForm fcsess_secret={clientSecret} setStripeAccounts={setStripeAccounts} />
                             </Elements>
                         )

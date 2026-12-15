@@ -1,4 +1,4 @@
-import { EventInterface } from '@/components/Event';
+import type { EventInterface } from "@/hooks/useApi";
 import EventDetailsModal from '@/components/EventDetailsModal';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useEventLineItems } from '@/hooks/useApi';

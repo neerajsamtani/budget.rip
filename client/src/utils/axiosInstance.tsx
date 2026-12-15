@@ -21,8 +21,9 @@ axiosInstance.interceptors.request.use((config) => {
 axiosInstance.interceptors.response.use(
     (response) => response,
     (error) => {
-        // Don't redirect for auth endpoints (login check, etc.)
-        const isAuthEndpoint = error.config?.url?.includes('/api/auth/');
+        // Don't redirect for auth endpoints: a 401 from the login check just means "logged out", and the router
+        // redirects without reloading the page. URLs are relative to baseURL, so they have no leading slash.
+        const isAuthEndpoint = /^\/?api\/auth\//.test(error.config?.url ?? '');
 
         if (error.response?.status === 401 && !isAuthEndpoint) {
             // Token expired or invalid - redirect to login

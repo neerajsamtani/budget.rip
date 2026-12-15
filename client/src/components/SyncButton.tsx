@@ -1,18 +1,13 @@
 import { Spinner } from "@/components/ui/spinner";
 import { RefreshCw } from "lucide-react";
 import React from "react";
-import { useLineItemsDispatch } from "../contexts/LineItemsContext";
 import { useRefreshAllData } from "../hooks/useApi";
 import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
 
 export function SyncButton({ compact = false }: { compact?: boolean }) {
-    const lineItemsDispatch = useLineItemsDispatch();
     const refreshMutation = useRefreshAllData();
     const sync = () => refreshMutation.mutate(undefined, {
-        onSuccess: (data) => {
-            showSuccessToast("Everything is up to date", "Synced");
-            lineItemsDispatch({ type: "populate_line_items", fetchedLineItems: data });
-        },
+        onSuccess: () => showSuccessToast("Everything is up to date", "Synced"),
         onError: error => showErrorToast(error),
     });
 

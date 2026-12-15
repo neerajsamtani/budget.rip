@@ -1,17 +1,14 @@
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { EventInterface } from '../../components/Event';
-import { useLineItems } from '../../contexts/LineItemsContext';
+import type { EventInterface } from "@/hooks/useApi";
 import { mockAxiosInstance, render, screen, waitFor, within } from '../../utils/test-utils';
 import SpendingPage from '../SpendingPage';
 
-jest.mock('../../contexts/LineItemsContext', () => ({ useLineItems: jest.fn() }));
 // Recharts doesn't render in jsdom; YearCharts has its own tests
 jest.mock('../../components/charts/YearCharts', () => ({
     __esModule: true,
     default: ({ year, categories }: { year: string; categories: string[] }) => <div data-testid="year-charts">{year}: {categories.join(', ')}</div>,
 }));
-const mockUseLineItems = useLineItems as jest.MockedFunction<typeof useLineItems>;
 
 const march = (day: number) => Date.UTC(2024, 2, day) / 1000;
 const events: EventInterface[] = [
@@ -29,7 +26,6 @@ function renderAt(url: string) {
 describe('SpendingPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockUseLineItems.mockReturnValue({ lineItems: [], isPending: false });
         mockAxiosInstance.get.mockImplementation(async (url: string) => {
             if (url === 'api/events') return { data: { data: events } };
             if (url === 'api/categories') return { data: { data: ['Dining', 'Income', 'Rent'].map(name => ({ id: name, name })) } };
@@ -121,10 +117,11 @@ describe('SpendingPage', () => {
     });
 
     it('unfiled transactions from the period are flagged, and the comparison waits for them', async () => {
-        mockUseLineItems.mockReturnValue({
-            lineItems: [{ id: 'li_1', date: march(20), amount: 10, description: 'x', responsible_party: '', payment_method: 'Card' }],
-            isPending: false,
-        });
+        const answer = mockAxiosInstance.get.getMockImplementation()!;
+        mockAxiosInstance.get.mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) =>
+            url === 'api/line_items' && config?.params?.only_line_items_to_review
+                ? { data: { data: [{ id: 'li_1', date: march(20), amount: 10, description: 'x', responsible_party: '', payment_method: 'Card' }] } }
+                : answer(url, config));
         renderAt('/?month=2024-03');
 
         expect(await screen.findByRole('link', { name: /1 unfiled from March · totals incomplete/ })).toHaveAttribute('href', '/inbox');

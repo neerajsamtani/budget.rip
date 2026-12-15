@@ -1,19 +1,60 @@
-import { keepPreviousData, useMutation, UseMutationResult, useQuery, useQueryClient, UseQueryResult } from '@tanstack/react-query';
-import { EventInterface } from '../components/Event';
-import { LineItemInterface } from '../contexts/LineItemsContext';
+import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, UseMutationResult, useQuery, useQueryClient, UseQueryResult } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import type { components } from '../types/api.generated';
 import axiosInstance from '../utils/axiosInstance';
+
+// Written by hand until the event and line item routes have OpenAPI schemas
+export interface EventInterface {
+  id: string;
+  name: string;
+  category: string;
+  amount: number;
+  date: number;
+  line_items: string[];
+  tags?: string[];
+  is_duplicate_transaction?: boolean;
+}
+
+export interface LineItemInterface {
+  id: string;
+  transaction_id?: string;
+  source?: string;
+  source_label?: string;
+  date: number; // UNIX timestamp in seconds
+  payment_method_id?: string;
+  payment_method: string;
+  description: string;
+  responsible_party: string;
+  amount: number;
+  notes?: string | null;
+  event_id?: string;
+  is_manual?: boolean;
+  event_suggestion?: {
+    id: string;
+    name: string;
+    // Null when the suggested category was deleted; the user must pick another before accepting.
+    category_id: string | null;
+    category: string | null;
+    matched_hint_name: string | null;
+    source: NonNullable<EventHintSuggestion['source']>;
+    source_metadata: EventHintSuggestion['source_metadata'] | null;
+  } | null;
+}
+
+export interface LineItemFilters {
+  paymentMethod: string;
+  search: string;
+  startDate: string; // YYYY-MM-DD, inclusive
+  endDate: string;
+}
 
 // Query Keys
 export const queryKeys = {
   event: (eventId: string) => ['event', eventId] as const,
-  events: (startTime?: number, endTime?: number, limit?: number, offset?: number) =>
-    limit !== undefined || offset !== undefined
-      ? ['events', startTime, endTime, limit, offset] as const
-      : ['events', startTime, endTime] as const,
+  events: (startTime?: number, endTime?: number) => ['events', startTime, endTime] as const,
   lineItem: (lineItemId: string) => ['lineItem', lineItemId] as const,
-  lineItems: (params?: { onlyLineItemsToReview?: boolean; paymentMethod?: string; limit?: number; offset?: number }) =>
-    ['lineItems', params] as const,
+  unfiledLineItems: () => ['lineItems', 'unfiled'] as const,
+  lineItemPages: (filters: LineItemFilters) => ['lineItems', 'pages', filters] as const,
   eventLineItems: (eventId: string) => ['eventLineItems', eventId] as const,
   monthlyBreakdown: () => ['monthlyBreakdown'] as const,
   connectedAccounts: () => ['connectedAccounts'] as const,
@@ -36,19 +77,20 @@ const listQueryOptions = {
   staleTime: LIST_STALE_TIME_MS,
 };
 
+type QueryRoot = ReturnType<typeof queryKeys[keyof typeof queryKeys]>[0];
+
+// After a change, refetch what it affects on screen now, and mark `later` stale so it refetches when next shown
+function invalidate(queryClient: QueryClient, now: QueryRoot[], later: QueryRoot[] = []) {
+  now.forEach(root => queryClient.invalidateQueries({ queryKey: [root] }));
+  later.forEach(root => queryClient.invalidateQueries({ queryKey: [root], refetchType: 'none' }));
+}
+
 // Query Hooks
-export function useEvents(startTime?: number, endTime?: number, limit?: number, offset?: number): UseQueryResult<EventInterface[]> {
+export function useEvents(startTime?: number, endTime?: number): UseQueryResult<EventInterface[]> {
   return useQuery({
-    queryKey: queryKeys.events(startTime, endTime, limit, offset),
+    queryKey: queryKeys.events(startTime, endTime),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/events', {
-        params: {
-          start_time: startTime,
-          end_time: endTime,
-          ...(limit !== undefined && { limit }),
-          ...(offset !== undefined && offset > 0 && { offset }),
-        },
-      });
+      const response = await axiosInstance.get('api/events', { params: { start_time: startTime, end_time: endTime } });
       return response.data.data as EventInterface[];
     },
     enabled: !!startTime && !!endTime,
@@ -68,34 +110,50 @@ export function useEvent(eventId: string): UseQueryResult<EventInterface> {
   });
 }
 
-export function useLineItems(params?: { onlyLineItemsToReview?: boolean; paymentMethod?: string; enabled?: boolean; limit?: number; offset?: number }): UseQueryResult<LineItemInterface[]> {
+// The Inbox: every line item not yet filed into an expense. One query feeds the Inbox, its badge and Spending's note.
+export function useUnfiledLineItems(enabled = true): UseQueryResult<LineItemInterface[]> {
   return useQuery({
-    queryKey: queryKeys.lineItems(params ? {
-      onlyLineItemsToReview: params.onlyLineItemsToReview,
-      paymentMethod: params.paymentMethod,
-      limit: params.limit,
-      offset: params.offset,
-    } : undefined),
+    queryKey: queryKeys.unfiledLineItems(),
     queryFn: async () => {
-      const queryParams: Record<string, string | boolean | number> = {};
-
-      if (params?.onlyLineItemsToReview) {
-        queryParams.only_line_items_to_review = true;
-      }
-      if (params?.paymentMethod && params.paymentMethod !== 'All') {
-        queryParams.payment_method = params.paymentMethod;
-      }
-      if (params?.limit !== undefined) {
-        queryParams.limit = params.limit;
-      }
-      if (params?.offset !== undefined && params.offset > 0) {
-        queryParams.offset = params.offset;
-      }
-
-      const response = await axiosInstance.get('api/line_items', { params: queryParams });
+      const response = await axiosInstance.get('api/line_items', { params: { only_line_items_to_review: true } });
       return response.data.data as LineItemInterface[];
     },
-    enabled: params?.enabled ?? true,
+    enabled,
+    ...listQueryOptions,
+  });
+}
+
+/** Takes filed line items out of the Inbox at once, rather than when the refetch lands. */
+export function useRemoveUnfiledLineItems(): (lineItemIds: string[]) => void {
+  const queryClient = useQueryClient();
+  return useCallback((lineItemIds: string[]) => {
+    queryClient.setQueryData<LineItemInterface[]>(queryKeys.unfiledLineItems(),
+      lineItems => lineItems?.filter(lineItem => !lineItemIds.includes(lineItem.id)));
+  }, [queryClient]);
+}
+
+export const LINE_ITEM_PAGE_SIZE = 100;
+
+// Every transaction, filed or not, filtered on the server and fetched a page at a time
+export function useLineItemPages(filters: LineItemFilters) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.lineItemPages(filters),
+    queryFn: async ({ pageParam }) => {
+      const { paymentMethod, search, startDate, endDate } = filters;
+      const response = await axiosInstance.get('api/line_items', {
+        params: {
+          limit: LINE_ITEM_PAGE_SIZE,
+          ...(pageParam > 0 && { offset: pageParam }),
+          ...(paymentMethod !== 'All' && { payment_method: paymentMethod }),
+          ...(search && { search }),
+          ...(startDate && { start_date: startDate }),
+          ...(endDate && { end_date: endDate }),
+        },
+      });
+      return response.data.data as LineItemInterface[];
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) => lastPage.length < LINE_ITEM_PAGE_SIZE ? undefined : allPages.length * LINE_ITEM_PAGE_SIZE,
     ...listQueryOptions,
   });
 }
@@ -264,14 +322,8 @@ export function useCreateEvent(): UseMutationResult<unknown, Error, CreateEventD
     // them early would switch the form away from them and lose what was entered if creation fails. A refetch started
     // earlier (say, by creating a Splitwise expense) is cancelled so it can't bring them back once filed.
     onMutate: () => queryClient.cancelQueries({ queryKey: ['lineItems'] }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['events'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['tags'], refetchType: 'none' });
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
-    },
+    onSuccess: () => invalidate(queryClient, [], ['events', 'monthlyBreakdown', 'tags']),
+    onSettled: () => invalidate(queryClient, ['lineItems']),
   });
 }
 
@@ -293,14 +345,7 @@ export function useUpdateEvent(): UseMutationResult<unknown, Error, UpdateEventD
       const response = await axiosInstance.put(`api/events/${eventId}`, eventData);
       return response.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['event'] });
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['eventLineItems'] });
-      queryClient.invalidateQueries({ queryKey: ['lineItems'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['tags'], refetchType: 'none' });
-    },
+    onSuccess: () => invalidate(queryClient, ['event', 'events', 'eventLineItems'], ['lineItems', 'monthlyBreakdown', 'tags']),
   });
 }
 
@@ -320,11 +365,7 @@ export function useCreateManualTransaction(): UseMutationResult<unknown, Error, 
       const response = await axiosInstance.post('api/manual_transaction', transactionData);
       return response.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
-      queryClient.invalidateQueries({ queryKey: ['events'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
-    },
+    onSuccess: () => invalidate(queryClient, ['lineItems'], ['events', 'monthlyBreakdown']),
   });
 }
 
@@ -348,10 +389,7 @@ export function useUpdateLineItem(): UseMutationResult<LineItemInterface, Error,
     },
     onSuccess: (lineItem) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.lineItem(lineItem.id) });
-      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
-      queryClient.invalidateQueries({ queryKey: ['eventLineItems'] });
-      queryClient.invalidateQueries({ queryKey: ['events'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
+      invalidate(queryClient, ['lineItems', 'eventLineItems'], ['events', 'monthlyBreakdown']);
     },
   });
 }
@@ -368,11 +406,8 @@ export function useCreateSplitwiseExpense(): UseMutationResult<SplitwiseExpense,
       const response = await axiosInstance.post('api/splitwise/expenses', expenseData);
       return response.data.data as SplitwiseExpense;
     },
-    onSuccess: () => {
-      // The server imports the new expense before responding, so its line item is already there to fetch
-      queryClient.invalidateQueries({ queryKey: ['connectedAccounts'] });
-      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
-    },
+    // The server imports the new expense before responding, so its line item is already there to fetch
+    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'lineItems']),
   });
 }
 
@@ -383,13 +418,7 @@ export function useDeleteManualTransaction(): UseMutationResult<void, Error, str
     mutationFn: async (transactionId: string) => {
       await axiosInstance.delete(`api/manual_transaction/${transactionId}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['lineItem'] });
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['eventLineItems'] });
-      queryClient.invalidateQueries({ queryKey: ['lineItems'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
-    },
+    onSuccess: () => invalidate(queryClient, ['lineItem', 'events', 'eventLineItems'], ['lineItems', 'monthlyBreakdown']),
   });
 }
 
@@ -400,13 +429,7 @@ export function useDeleteEvent(): UseMutationResult<void, Error, string> {
     mutationFn: async (eventId: string) => {
       await axiosInstance.delete(`api/events/${eventId}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['event'] });
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['lineItems'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['tags'], refetchType: 'none' });
-    },
+    onSuccess: () => invalidate(queryClient, ['event', 'events'], ['lineItems', 'monthlyBreakdown', 'tags']),
   });
 }
 
@@ -440,10 +463,11 @@ export function useRefreshAllData(): UseMutationResult<LineItemInterface[], Erro
       const response = await axiosInstance.post('api/refresh/all');
       return response.data.data as LineItemInterface[];
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
-      queryClient.invalidateQueries({ queryKey: ['monthlyBreakdown'] });
+    // The response is the Inbox after syncing, so it needs no refetch
+    onSuccess: (unfiled) => {
+      queryClient.setQueryData(queryKeys.unfiledLineItems(), unfiled);
+      queryClient.invalidateQueries({ queryKey: ['lineItems', 'pages'] });
+      invalidate(queryClient, ['events', 'monthlyBreakdown']);
     },
   });
 }
@@ -460,13 +484,7 @@ export function useRefreshAccount(): UseMutationResult<void, Error, RefreshAccou
     mutationFn: async ({ accountId, source }: RefreshAccountData) => {
       await axiosInstance.post('api/refresh/account', { accountId, source });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['connectedAccounts'] });
-      queryClient.invalidateQueries({ queryKey: ['accountsAndBalances'] });
-      queryClient.invalidateQueries({ queryKey: ['events'], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
-      queryClient.invalidateQueries({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
-    },
+    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'lineItems'], ['events', 'monthlyBreakdown']),
   });
 }
 
@@ -477,10 +495,7 @@ export function useSubscribeToAccount(): UseMutationResult<void, Error, string> 
     mutationFn: async (accountId: string) => {
       await axiosInstance.post('api/subscribe_to_account', { account_id: accountId });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['connectedAccounts'] });
-      queryClient.invalidateQueries({ queryKey: ['accountsAndBalances'] });
-    },
+    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances']),
   });
 }
 
@@ -548,11 +563,7 @@ export function useAcceptEventSuggestion(): UseMutationResult<EventInterface, Er
       const response = await axiosInstance.post(`api/event-suggestions/${suggestionId}/accept`, { name, category_id: categoryId });
       return response.data as EventInterface;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
-      queryClient.invalidateQueries({ queryKey: queryKeys.monthlyBreakdown() });
-    },
+    onSuccess: () => invalidate(queryClient, ['events', 'lineItems', 'monthlyBreakdown']),
   });
 }
 
@@ -564,7 +575,7 @@ export function useRejectEventSuggestion(): UseMutationResult<void, Error, strin
       await axiosInstance.post(`api/event-suggestions/${suggestionId}/reject`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['lineItems'] });
+      invalidate(queryClient, ['lineItems']);
       // A reopened modal must wait for fresh evidence instead of using a dismissed prefill.
       queryClient.resetQueries({ queryKey: ['eventHintSuggestion'] });
     },
@@ -605,9 +616,7 @@ export function useCreateCategory(): UseMutationResult<CategoryOption, Error, Cr
       const response = await axiosInstance.post('api/categories', data);
       return response.data.data as CategoryOption;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.categories() });
-    },
+    onSuccess: () => invalidate(queryClient, ['categories']),
   });
 }
 
@@ -621,9 +630,7 @@ export function useUpdateCategory(): UseMutationResult<CategoryOption, Error, Up
       const response = await axiosInstance.put(`api/categories/${id}`, data);
       return response.data.data as CategoryOption;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.categories() });
-    },
+    onSuccess: () => invalidate(queryClient, ['categories']),
   });
 }
 
@@ -634,9 +641,7 @@ export function useDeleteCategory(): UseMutationResult<void, Error, string> {
     mutationFn: async (id: string) => {
       await axiosInstance.delete(`api/categories/${id}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.categories() });
-    },
+    onSuccess: () => invalidate(queryClient, ['categories']),
   });
 }
 
@@ -669,11 +674,8 @@ export function useCreateEventHint(): UseMutationResult<EventHint, Error, Create
       const response = await axiosInstance.post('api/event-hints', data);
       return response.data.data as EventHint;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.eventHints() });
-      // Also invalidate suggestion cache since hints changed
-      queryClient.invalidateQueries({ queryKey: ['eventHintSuggestion'] });
-    },
+    // Hints decide suggestions, so cached suggestions go stale with them
+    onSuccess: () => invalidate(queryClient, ['eventHints', 'eventHintSuggestion']),
   });
 }
 
@@ -694,11 +696,8 @@ export function useUpdateEventHint(): UseMutationResult<EventHint, Error, Update
       const response = await axiosInstance.put(`api/event-hints/${id}`, data);
       return response.data.data as EventHint;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.eventHints() });
-      // Also invalidate suggestion cache since hints changed
-      queryClient.invalidateQueries({ queryKey: ['eventHintSuggestion'] });
-    },
+    // Hints decide suggestions, so cached suggestions go stale with them
+    onSuccess: () => invalidate(queryClient, ['eventHints', 'eventHintSuggestion']),
   });
 }
 
@@ -709,11 +708,8 @@ export function useDeleteEventHint(): UseMutationResult<void, Error, string> {
     mutationFn: async (id: string) => {
       await axiosInstance.delete(`api/event-hints/${id}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.eventHints() });
-      // Also invalidate suggestion cache since hints changed
-      queryClient.invalidateQueries({ queryKey: ['eventHintSuggestion'] });
-    },
+    // Hints decide suggestions, so cached suggestions go stale with them
+    onSuccess: () => invalidate(queryClient, ['eventHints', 'eventHintSuggestion']),
   });
 }
 
@@ -724,11 +720,8 @@ export function useReorderEventHints(): UseMutationResult<void, Error, string[]>
     mutationFn: async (hintIds: string[]) => {
       await axiosInstance.put('api/event-hints/reorder', { hint_ids: hintIds });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.eventHints() });
-      // Also invalidate suggestion cache since order affects which hint matches first
-      queryClient.invalidateQueries({ queryKey: ['eventHintSuggestion'] });
-    },
+    // Order decides which hint matches first, so cached suggestions go stale with it
+    onSuccess: () => invalidate(queryClient, ['eventHints', 'eventHintSuggestion']),
   });
 }
 

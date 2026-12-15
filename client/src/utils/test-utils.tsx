@@ -101,7 +101,6 @@ export const mockLineItem = {
     description: 'Test transaction',
     responsible_party: 'Test Store',
     amount: 50.00,
-    isSelected: false,
 };
 
 export const mockEvent = {
