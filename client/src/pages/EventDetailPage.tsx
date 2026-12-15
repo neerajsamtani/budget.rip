@@ -28,7 +28,7 @@ import { Money } from "../components/Money";
 import { DateFormatter } from "../utils/formatters";
 import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
 
-function uniqueValues(values: Array<string | undefined>) {
+function uniqueValues(values: Array<string | null | undefined>) {
     return Array.from(new Set(values.filter(Boolean) as string[]));
 }
 

@@ -99,7 +99,7 @@ class TestSplitwiseAPI:
         )
 
         assert response.status_code == 200
-        assert response.get_data(as_text=True).strip() == '"Refreshed Splitwise Connection"'
+        assert response.get_json() == {"message": "Refreshed Splitwise Connection"}
 
         # Verify both functions were called
         mock_refresh.assert_called_once()

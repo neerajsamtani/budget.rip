@@ -466,6 +466,51 @@ class TestEventHintsAPI:
         assert response.status_code == 200
         data = response.get_json()
         assert data["data"]["name"] == "Updated Hint Name"
+        # Fields left out of the update keep their values
+        assert data["data"]["prefill_category"] == "Subscription"
+        assert data["data"]["cel_expression"] == 'description.contains("Spotify")'
+
+    def test_null_category_in_update_clears_the_category(self, test_client, jwt_token, test_user, sample_hints):
+        response = test_client.put(
+            "/api/event-hints/eh_1",
+            json={"prefill_category_id": None},
+            headers={"Authorization": f"Bearer {jwt_token}"},
+        )
+        assert response.status_code == 200
+        assert response.get_json()["data"]["prefill_category"] is None
+        assert response.get_json()["data"]["prefill_category_id"] is None
+
+    def test_hint_without_a_cel_expression_is_rejected(self, test_client, jwt_token, test_user):
+        response = test_client.post(
+            "/api/event-hints",
+            json={"name": "No rule", "prefill_name": "Test"},
+            headers={"Authorization": f"Bearer {jwt_token}"},
+        )
+        assert response.status_code == 400
+        assert response.get_json() == {"error": "cel_expression: Field required"}
+
+    def test_reorder_sets_display_order_to_position(self, test_client, jwt_token, test_user, sample_hints):
+        response = test_client.put(
+            "/api/event-hints/reorder",
+            json={"hint_ids": ["eh_3", "eh_1", "eh_2"]},
+            headers={"Authorization": f"Bearer {jwt_token}"},
+        )
+        assert response.get_json() == {"message": "Hints reordered"}
+
+        response = test_client.get("/api/event-hints", headers={"Authorization": f"Bearer {jwt_token}"})
+        assert [hint["id"] for hint in response.get_json()["data"]] == ["eh_3", "eh_1", "eh_2"]
+
+    def test_reorder_with_an_unknown_hint_changes_nothing(self, test_client, jwt_token, test_user, sample_hints):
+        response = test_client.put(
+            "/api/event-hints/reorder",
+            json={"hint_ids": ["eh_2", "eh_missing"]},
+            headers={"Authorization": f"Bearer {jwt_token}"},
+        )
+        assert response.status_code == 404
+        assert response.get_json() == {"error": "One or more hints not found"}
+
+        response = test_client.get("/api/event-hints", headers={"Authorization": f"Bearer {jwt_token}"})
+        assert [hint["id"] for hint in response.get_json()["data"]] == ["eh_1", "eh_2", "eh_3"]
 
     def test_hint_can_be_deleted(self, test_client, jwt_token, test_user, sample_hints):
         """Deleting hint removes it from list"""

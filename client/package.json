@@ -45,8 +45,8 @@
     "capture": "CAPTURE=1 playwright test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "generate:api": "openapi-typescript http://dev.localhost:4242/api/openapi.json -o src/types/api.generated.ts",
-    "generate:api:from-file": "openapi-typescript ../server/openapi.json -o src/types/api.generated.ts"
+    "generate:api": "openapi-typescript http://dev.localhost:4242/api/openapi.json -o src/types/api.generated.ts --default-non-nullable false",
+    "generate:api:from-file": "openapi-typescript ../server/openapi.json -o src/types/api.generated.ts --default-non-nullable false"
   },
   "browserslist": {
     "production": [

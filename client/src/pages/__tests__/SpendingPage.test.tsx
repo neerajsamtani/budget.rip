@@ -1,7 +1,7 @@
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { EventInterface } from "@/hooks/useApi";
-import { mockAxiosInstance, render, screen, waitFor, within } from '../../utils/test-utils';
+import { mockAxiosInstance, mockEvent, render, screen, waitFor, within } from '../../utils/test-utils';
 import SpendingPage from '../SpendingPage';
 
 // Recharts doesn't render in jsdom; YearCharts has its own tests
@@ -12,10 +12,10 @@ jest.mock('../../components/charts/YearCharts', () => ({
 
 const march = (day: number) => Date.UTC(2024, 2, day) / 1000;
 const events: EventInterface[] = [
-    { id: 'e_rent', name: 'Rent', category: 'Rent', amount: 2000, date: march(1), line_items: [] },
-    { id: 'e_dinner', name: 'Dinner', category: 'Dining', amount: 60, date: march(9), line_items: [], tags: ['friends'] },
-    { id: 'e_coffee', name: 'Coffee', category: 'Dining', amount: 5, date: march(12), line_items: [] },
-    { id: 'e_pay', name: 'Paycheck', category: 'Income', amount: -4000, date: march(15), line_items: [] },
+    { ...mockEvent, id: 'e_rent', name: 'Rent', category: 'Rent', amount: 2000, date: march(1), line_items: [] },
+    { ...mockEvent, id: 'e_dinner', name: 'Dinner', category: 'Dining', amount: 60, date: march(9), line_items: [], tags: ['friends'] },
+    { ...mockEvent, id: 'e_coffee', name: 'Coffee', category: 'Dining', amount: 5, date: march(12), line_items: [] },
+    { ...mockEvent, id: 'e_pay', name: 'Paycheck', category: 'Income', amount: -4000, date: march(15), line_items: [] },
 ];
 
 function renderAt(url: string) {
@@ -29,10 +29,10 @@ describe('SpendingPage', () => {
         mockAxiosInstance.get.mockImplementation(async (url: string) => {
             if (url === 'api/events') return { data: { data: events } };
             if (url === 'api/categories') return { data: { data: ['Dining', 'Income', 'Rent'].map(name => ({ id: name, name })) } };
-            if (url === 'api/monthly_breakdown') return { data: {
+            if (url === 'api/monthly_breakdown') return { data: { data: {
                 Dining: [{ date: '1-2024', amount: 80 }, { date: '2-2024', amount: 120 }],
                 Rent: [{ date: '1-2024', amount: 2000 }, { date: '2-2024', amount: 2000 }],
-            } };
+            } } };
             return { data: { data: [] } };
         });
     });

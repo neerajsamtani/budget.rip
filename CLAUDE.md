@@ -67,7 +67,8 @@ Dependencies are managed by uv (`uv sync`, `uv run <command>`). `make help` list
 
 ### Server
 - Routes are APIFlask `APIBlueprint`s in `resources/`, registered in `application.py`
-  - Request/response bodies are pydantic schemas in `resources/schemas/`. `resources/category.py` is the reference pattern; `.claude/commands/migrate-blueprint.md` converts older routes still using `request.get_json()`/`jsonify()`
+  - Request/response bodies are pydantic schemas in `resources/schemas/`, declared with `.input()`/`.output()` so every route is in the OpenAPI spec. `resources/category.py` is the reference pattern
+  - `.output()` drops any field its schema doesn't declare. For keys that are present only sometimes, use a `TypedDict(total=False)` rather than optional model fields, which would send `null` for each missing key
 - Data access: reads in `queries.py`, writes/domain operations in `domain.py`, model-to-dict conversion in `serializers.py`, bulk upserts in `utils/pg_bulk_ops.py`, event writes in `utils/pg_event_operations.py`
 - External API clients in `clients.py`; environment variables and constants in `constants.py`
 - Type hints encouraged

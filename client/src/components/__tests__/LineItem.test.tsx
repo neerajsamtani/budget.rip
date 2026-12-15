@@ -140,7 +140,7 @@ describe('LineItem', () => {
     describe('Props Handling', () => {
         it('different line item data types are handled correctly', () => {
             const testLineItem = {
-                _id: 'test-id',
+                ...mockLineItem,
                 id: 'test-id',
                 date: 1640995200,
                 payment_method: 'cash',

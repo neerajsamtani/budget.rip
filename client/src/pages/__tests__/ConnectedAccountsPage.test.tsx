@@ -57,13 +57,13 @@ describe('ConnectedAccountsPage', () => {
         jest.clearAllMocks();
         process.env.VITE_API_ENDPOINT = 'http://localhost:5000/';
         mockAxiosInstance.get.mockImplementation((url: string) => {
-            if (url.includes('connected_accounts')) return Promise.resolve({ data: mockConnectedAccounts });
-            if (url.includes('accounts_and_balances')) return Promise.resolve({ data: mockAccountsAndBalances });
-            if (url.includes('relink_account')) return Promise.resolve({ data: { clientSecret: 'secret' } });
+            if (url.includes('connected_accounts')) return Promise.resolve({ data: { data: mockConnectedAccounts } });
+            if (url.includes('accounts_and_balances')) return Promise.resolve({ data: { data: mockAccountsAndBalances } });
+            if (url.includes('relink_account')) return Promise.resolve({ data: { data: { relink_required: true, client_secret: 'secret' } } });
             if (url.includes('subscribe_to_account')) return Promise.resolve({ data: { success: true } });
             return Promise.resolve({ data: {} });
         });
-        mockAxiosInstance.post.mockResolvedValue({ data: { clientSecret: 'secret' } });
+        mockAxiosInstance.post.mockResolvedValue({ data: { data: { relink_required: true, client_secret: 'secret' } } });
     });
 
     describe('Rendering', () => {
@@ -144,10 +144,10 @@ describe('ConnectedAccountsPage', () => {
             }];
             const recentAsOf = Math.floor(Date.now() / 1000);
             mockAxiosInstance.get.mockImplementation((url: string) => {
-                if (url.includes('connected_accounts')) return Promise.resolve({ data: recentAccounts });
+                if (url.includes('connected_accounts')) return Promise.resolve({ data: { data: recentAccounts } });
                 if (url.includes('accounts_and_balances')) {
                     return Promise.resolve({
-                        data: { 'stripe-zero': { balance: 0, as_of: recentAsOf, status: 'active' } },
+                        data: { data: { 'stripe-zero': { balance: 0, as_of: recentAsOf, status: 'active' } } },
                     });
                 }
                 return Promise.resolve({ data: {} });
@@ -165,10 +165,10 @@ describe('ConnectedAccountsPage', () => {
             const startOfTodayUtc = new Date().setUTCHours(0, 0, 0, 0) / 1000;
             mockAxiosInstance.get.mockImplementation((url: string) => {
                 if (url.includes('connected_accounts')) {
-                    return Promise.resolve({ data: [{ stripe: [{ institution_name: 'Bank', display_name: 'Checking', last4: '0000', id: 'stripe-1', status: 'active' }] }] });
+                    return Promise.resolve({ data: { data: [{ stripe: [{ institution_name: 'Bank', display_name: 'Checking', last4: '0000', id: 'stripe-1', status: 'active' }] }] } });
                 }
                 if (url.includes('accounts_and_balances')) {
-                    return Promise.resolve({ data: { 'stripe-1': { balance: 10, as_of: startOfTodayUtc - 60, status: 'active' } } });
+                    return Promise.resolve({ data: { data: { 'stripe-1': { balance: 10, as_of: startOfTodayUtc - 60, status: 'active' } } } });
                 }
                 return Promise.resolve({ data: {} });
             });
@@ -181,8 +181,8 @@ describe('ConnectedAccountsPage', () => {
 
         it('shows no connected accounts message if none', async () => {
             mockAxiosInstance.get.mockImplementation((url: string) => {
-                if (url.includes('connected_accounts')) return Promise.resolve({ data: [] });
-                if (url.includes('accounts_and_balances')) return Promise.resolve({ data: {} });
+                if (url.includes('connected_accounts')) return Promise.resolve({ data: { data: [] } });
+                if (url.includes('accounts_and_balances')) return Promise.resolve({ data: { data: {} } });
                 return Promise.resolve({ data: {} });
             });
             render(<ConnectedAccountsPage />);
@@ -212,8 +212,8 @@ describe('ConnectedAccountsPage', () => {
             };
 
             mockAxiosInstance.get.mockImplementation((url: string) => {
-                if (url.includes('connected_accounts')) return Promise.resolve({ data: accountsWithMissingData });
-                if (url.includes('accounts_and_balances')) return Promise.resolve({ data: balancesWithMissingData });
+                if (url.includes('connected_accounts')) return Promise.resolve({ data: { data: accountsWithMissingData } });
+                if (url.includes('accounts_and_balances')) return Promise.resolve({ data: { data: balancesWithMissingData } });
                 return Promise.resolve({ data: {} });
             });
 
@@ -277,7 +277,7 @@ describe('ConnectedAccountsPage', () => {
                 expect(mockAxiosInstance.post).toHaveBeenCalledWith(
                     expect.stringContaining('refresh/account'),
                     expect.objectContaining({
-                        accountId: 'stripe-1',
+                        account_id: 'stripe-1',
                         source: 'stripe'
                     })
                 );
@@ -314,7 +314,7 @@ describe('ConnectedAccountsPage', () => {
                 expect(mockAxiosInstance.post).toHaveBeenCalledWith(
                     expect.stringContaining('refresh/account'),
                     expect.objectContaining({
-                        accountId: 'venmo-user1',
+                        account_id: 'venmo-user1',
                         source: 'venmo'
                     })
                 );
@@ -327,7 +327,7 @@ describe('ConnectedAccountsPage', () => {
                 if (url.includes('refresh/account')) {
                     return Promise.reject(new Error('Refresh failed'));
                 }
-                return Promise.resolve({ data: { clientSecret: 'secret' } });
+                return Promise.resolve({ data: { data: { relink_required: true, client_secret: 'secret' } } });
             });
 
             render(<ConnectedAccountsPage />);

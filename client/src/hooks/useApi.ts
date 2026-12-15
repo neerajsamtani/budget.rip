@@ -3,43 +3,10 @@ import { useCallback } from 'react';
 import type { components } from '../types/api.generated';
 import axiosInstance from '../utils/axiosInstance';
 
-// Written by hand until the event and line item routes have OpenAPI schemas
-export interface EventInterface {
-  id: string;
-  name: string;
-  category: string;
-  amount: number;
-  date: number;
-  line_items: string[];
-  tags?: string[];
-  is_duplicate_transaction?: boolean;
-}
+type Schemas = components['schemas'];
 
-export interface LineItemInterface {
-  id: string;
-  transaction_id?: string;
-  source?: string;
-  source_label?: string;
-  date: number; // UNIX timestamp in seconds
-  payment_method_id?: string;
-  payment_method: string;
-  description: string;
-  responsible_party: string;
-  amount: number;
-  notes?: string | null;
-  event_id?: string;
-  is_manual?: boolean;
-  event_suggestion?: {
-    id: string;
-    name: string;
-    // Null when the suggested category was deleted; the user must pick another before accepting.
-    category_id: string | null;
-    category: string | null;
-    matched_hint_name: string | null;
-    source: NonNullable<EventHintSuggestion['source']>;
-    source_metadata: EventHintSuggestion['source_metadata'] | null;
-  } | null;
-}
+export type EventInterface = Schemas['EventSingleResponse.EventOut'];
+export type LineItemInterface = Schemas['LineItemPageResponse.LineItemOut'];
 
 export interface LineItemFilters {
   paymentMethod: string;
@@ -90,8 +57,8 @@ export function useEvents(startTime?: number, endTime?: number): UseQueryResult<
   return useQuery({
     queryKey: queryKeys.events(startTime, endTime),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/events', { params: { start_time: startTime, end_time: endTime } });
-      return response.data.data as EventInterface[];
+      const response = await axiosInstance.get<Schemas['EventListResponse']>('api/events', { params: { start_time: startTime, end_time: endTime } });
+      return response.data.data;
     },
     enabled: !!startTime && !!endTime,
     ...listQueryOptions,
@@ -102,8 +69,8 @@ export function useEvent(eventId: string): UseQueryResult<EventInterface> {
   return useQuery({
     queryKey: queryKeys.event(eventId),
     queryFn: async () => {
-      const response = await axiosInstance.get(`api/events/${eventId}`);
-      return response.data as EventInterface;
+      const response = await axiosInstance.get<Schemas['EventSingleResponse']>(`api/events/${eventId}`);
+      return response.data.data;
     },
     enabled: !!eventId,
     staleTime: LIST_STALE_TIME_MS,
@@ -115,8 +82,8 @@ export function useUnfiledLineItems(enabled = true): UseQueryResult<LineItemInte
   return useQuery({
     queryKey: queryKeys.unfiledLineItems(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/line_items', { params: { only_line_items_to_review: true } });
-      return response.data.data as LineItemInterface[];
+      const response = await axiosInstance.get<Schemas['LineItemPageResponse']>('api/line_items', { params: { only_line_items_to_review: true } });
+      return response.data.data;
     },
     enabled,
     ...listQueryOptions,
@@ -140,7 +107,7 @@ export function useLineItemPages(filters: LineItemFilters) {
     queryKey: queryKeys.lineItemPages(filters),
     queryFn: async ({ pageParam }) => {
       const { paymentMethod, search, startDate, endDate } = filters;
-      const response = await axiosInstance.get('api/line_items', {
+      const response = await axiosInstance.get<Schemas['LineItemPageResponse']>('api/line_items', {
         params: {
           limit: LINE_ITEM_PAGE_SIZE,
           ...(pageParam > 0 && { offset: pageParam }),
@@ -150,7 +117,7 @@ export function useLineItemPages(filters: LineItemFilters) {
           ...(endDate && { end_date: endDate }),
         },
       });
-      return response.data.data as LineItemInterface[];
+      return response.data.data;
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) => lastPage.length < LINE_ITEM_PAGE_SIZE ? undefined : allPages.length * LINE_ITEM_PAGE_SIZE,
@@ -162,8 +129,8 @@ export function useLineItem(lineItemId: string): UseQueryResult<LineItemInterfac
   return useQuery({
     queryKey: queryKeys.lineItem(lineItemId),
     queryFn: async () => {
-      const response = await axiosInstance.get(`api/line_items/${lineItemId}`);
-      return response.data as LineItemInterface;
+      const response = await axiosInstance.get<Schemas['LineItemSingleResponse']>(`api/line_items/${lineItemId}`);
+      return response.data.data;
     },
     enabled: !!lineItemId,
     staleTime: LIST_STALE_TIME_MS,
@@ -174,59 +141,37 @@ export function useEventLineItems(eventId: string): UseQueryResult<LineItemInter
   return useQuery({
     queryKey: queryKeys.eventLineItems(eventId),
     queryFn: async () => {
-      const response = await axiosInstance.get(`api/events/${eventId}/line_items_for_event`);
-      return response.data.data as LineItemInterface[];
+      const response = await axiosInstance.get<Schemas['LineItemListResponse']>(`api/events/${eventId}/line_items_for_event`);
+      return response.data.data;
     },
     enabled: !!eventId,
     ...listQueryOptions,
   });
 }
 
-export interface MonthlyBreakdownData {
-  [category: string]: Array<{ amount: number; date: string }>;
-}
+export type MonthlyBreakdownData = Schemas['MonthlyBreakdownResponse']['data'];
 
 export function useMonthlyBreakdown(): UseQueryResult<MonthlyBreakdownData> {
   return useQuery({
     queryKey: queryKeys.monthlyBreakdown(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/monthly_breakdown');
-      return response.data;
+      const response = await axiosInstance.get<Schemas['MonthlyBreakdownResponse']>('api/monthly_breakdown');
+      return response.data.data;
     },
     staleTime: LIST_STALE_TIME_MS,
   });
 }
 
-export interface StripeAccount {
-  id: string;
-  institution_name: string;
-  display_name: string;
-  last4: string;
-  status: 'active' | 'inactive';
-  subcategory: string;
-}
-
-export interface ConnectedAccount {
-  venmo?: string[];
-  splitwise?: string[];
-  stripe?: StripeAccount[];
-}
-
-export interface AccountBalance {
-  balance: number | null;
-  as_of: number | null;
-  status: 'active' | 'inactive';
-  can_relink?: boolean;
-}
-
-export type AccountsAndBalances = Record<string, AccountBalance>;
+export type StripeAccount = Schemas['ConnectedAccountListResponse.BankAccountOut'];
+export type ConnectedAccount = Schemas['ConnectedAccountListResponse.ConnectedAccountOut'];
+export type AccountsAndBalances = Schemas['AccountBalancesResponse']['data'];
 
 export function useConnectedAccounts(): UseQueryResult<ConnectedAccount[]> {
   return useQuery({
     queryKey: queryKeys.connectedAccounts(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/connected_accounts');
-      return response.data as ConnectedAccount[];
+      const response = await axiosInstance.get<Schemas['ConnectedAccountListResponse']>('api/connected_accounts');
+      return response.data.data;
     },
   });
 }
@@ -235,39 +180,34 @@ export function useAccountsAndBalances(): UseQueryResult<AccountsAndBalances> {
   return useQuery({
     queryKey: queryKeys.accountsAndBalances(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/accounts_and_balances');
-      return response.data;
+      const response = await axiosInstance.get<Schemas['AccountBalancesResponse']>('api/accounts_and_balances');
+      return response.data.data;
     },
   });
 }
 
-export interface PaymentMethod {
-  id: string;
-  name: string;
-  type: string;
-  is_active: boolean;
-}
+export type PaymentMethod = Schemas['PaymentMethodListResponse.PaymentMethodOut'];
 
 export function usePaymentMethods(): UseQueryResult<PaymentMethod[]> {
   return useQuery({
     queryKey: queryKeys.paymentMethods(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/payment_methods');
-      return response.data.data as PaymentMethod[];
+      const response = await axiosInstance.get<Schemas['PaymentMethodListResponse']>('api/payment_methods');
+      return response.data.data;
     },
     staleTime: LOOKUP_STALE_TIME_MS,
   });
 }
 
-export type SplitwiseFriend = components['schemas']['SplitwiseFriendListResponse.SplitwiseFriendOut'];
-export type SplitwiseCurrentUser = components['schemas']['SplitwiseCurrentUserResponse.SplitwiseCurrentUserOut'];
+export type SplitwiseFriend = Schemas['SplitwiseFriendListResponse.SplitwiseFriendOut'];
+export type SplitwiseCurrentUser = Schemas['SplitwiseCurrentUserResponse.SplitwiseCurrentUserOut'];
 
 export function useSplitwiseFriends(enabled: boolean = true): UseQueryResult<SplitwiseFriend[]> {
   return useQuery({
     queryKey: queryKeys.splitwiseFriends(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/splitwise/friends');
-      return response.data.data as SplitwiseFriend[];
+      const response = await axiosInstance.get<Schemas['SplitwiseFriendListResponse']>('api/splitwise/friends');
+      return response.data.data;
     },
     enabled,
   });
@@ -277,46 +217,36 @@ export function useSplitwiseCurrentUser(enabled: boolean = true): UseQueryResult
   return useQuery({
     queryKey: queryKeys.splitwiseCurrentUser(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/splitwise/current-user');
-      return response.data.data as SplitwiseCurrentUser;
+      const response = await axiosInstance.get<Schemas['SplitwiseCurrentUserResponse']>('api/splitwise/current-user');
+      return response.data.data;
     },
     enabled,
   });
 }
 
-export interface Tag {
-  id: string;
-  name: string;
-}
+export type Tag = Schemas['TagListResponse.TagOut'];
 
 export function useTags(): UseQueryResult<Tag[]> {
   return useQuery({
     queryKey: queryKeys.tags(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/tags');
-      return response.data.data as Tag[];
+      const response = await axiosInstance.get<Schemas['TagListResponse']>('api/tags');
+      return response.data.data;
     },
     staleTime: LOOKUP_STALE_TIME_MS,
   });
 }
 
 // Mutation Hooks
-interface CreateEventData {
-  name: string;
-  category: string;
-  line_items: string[];
-  date?: string;
-  is_duplicate_transaction?: boolean;
-  tags?: string[];
-}
+type CreateEventData = Schemas['EventCreateIn'];
 
-export function useCreateEvent(): UseMutationResult<unknown, Error, CreateEventData> {
+export function useCreateEvent(): UseMutationResult<EventInterface, Error, CreateEventData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (eventData: CreateEventData) => {
-      const response = await axiosInstance.post('api/events', eventData);
-      return response.data;
+      const response = await axiosInstance.post<Schemas['EventSingleResponse']>('api/events', eventData);
+      return response.data.data;
     },
     // The line items stay listed until the event is created: the Inbox removes them itself on success, and removing
     // them early would switch the form away from them and lose what was entered if creation fails. A refetch started
@@ -327,65 +257,43 @@ export function useCreateEvent(): UseMutationResult<unknown, Error, CreateEventD
   });
 }
 
-interface UpdateEventData {
-  eventId: string;
-  name: string;
-  category: string;
-  line_items: string[];
-  date?: string;
-  is_duplicate_transaction?: boolean;
-  tags?: string[];
-}
+type UpdateEventData = Schemas['EventUpdateIn'] & { eventId: string };
 
-export function useUpdateEvent(): UseMutationResult<unknown, Error, UpdateEventData> {
+export function useUpdateEvent(): UseMutationResult<EventInterface, Error, UpdateEventData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async ({ eventId, ...eventData }: UpdateEventData) => {
-      const response = await axiosInstance.put(`api/events/${eventId}`, eventData);
-      return response.data;
+      const response = await axiosInstance.put<Schemas['EventSingleResponse']>(`api/events/${eventId}`, eventData);
+      return response.data.data;
     },
     onSuccess: () => invalidate(queryClient, ['event', 'events', 'eventLineItems'], ['lineItems', 'monthlyBreakdown', 'tags']),
   });
 }
 
-export interface CreateManualTransactionData {
-  date: string;              // YYYY-MM-DD format
-  person: string;
-  description: string;
-  amount: number;
-  payment_method_id: string; // ID of the payment method (e.g., pm_xxx)
-}
+export type CreateManualTransactionData = Schemas['ManualTransactionCreateIn'];
 
-export function useCreateManualTransaction(): UseMutationResult<unknown, Error, CreateManualTransactionData> {
+export function useCreateManualTransaction(): UseMutationResult<Schemas['ManualTransactionCreateResponse.ManualTransactionOut'], Error, CreateManualTransactionData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (transactionData: CreateManualTransactionData) => {
-      const response = await axiosInstance.post('api/manual_transaction', transactionData);
-      return response.data;
+      const response = await axiosInstance.post<Schemas['ManualTransactionCreateResponse']>('api/manual_transaction', transactionData);
+      return response.data.data;
     },
     onSuccess: () => invalidate(queryClient, ['lineItems'], ['events', 'monthlyBreakdown']),
   });
 }
 
-export interface UpdateLineItemData {
-  lineItemId: string;
-  date: string;
-  responsible_party: string;
-  description: string;
-  amount: number;
-  payment_method_id: string;
-  notes?: string;
-}
+export type UpdateLineItemData = Schemas['LineItemUpdateIn'] & { lineItemId: string };
 
 export function useUpdateLineItem(): UseMutationResult<LineItemInterface, Error, UpdateLineItemData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async ({ lineItemId, ...lineItemData }: UpdateLineItemData) => {
-      const response = await axiosInstance.put(`api/line_items/${lineItemId}`, lineItemData);
-      return response.data as LineItemInterface;
+      const response = await axiosInstance.put<Schemas['LineItemSingleResponse']>(`api/line_items/${lineItemId}`, lineItemData);
+      return response.data.data;
     },
     onSuccess: (lineItem) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.lineItem(lineItem.id) });
@@ -394,17 +302,17 @@ export function useUpdateLineItem(): UseMutationResult<LineItemInterface, Error,
   });
 }
 
-export type CreateSplitwiseExpenseData = components['schemas']['SplitwiseExpenseCreateIn'];
+export type CreateSplitwiseExpenseData = Schemas['SplitwiseExpenseCreateIn'];
 
-export type SplitwiseExpense = components['schemas']['SplitwiseExpenseCreateResponse.SplitwiseExpenseOut'];
+export type SplitwiseExpense = Schemas['SplitwiseExpenseCreateResponse.SplitwiseExpenseOut'];
 
 export function useCreateSplitwiseExpense(): UseMutationResult<SplitwiseExpense, Error, CreateSplitwiseExpenseData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (expenseData: CreateSplitwiseExpenseData) => {
-      const response = await axiosInstance.post('api/splitwise/expenses', expenseData);
-      return response.data.data as SplitwiseExpense;
+      const response = await axiosInstance.post<Schemas['SplitwiseExpenseCreateResponse']>('api/splitwise/expenses', expenseData);
+      return response.data.data;
     },
     // The server imports the new expense before responding, so its line item is already there to fetch
     onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'lineItems']),
@@ -433,16 +341,12 @@ export function useDeleteEvent(): UseMutationResult<void, Error, string> {
   });
 }
 
-interface LoginCredentials {
-  email: string;
-  password: string;
-}
+type LoginCredentials = Schemas['LoginIn'];
 
-export function useLogin(): UseMutationResult<unknown, Error, LoginCredentials> {
+export function useLogin(): UseMutationResult<void, Error, LoginCredentials> {
   return useMutation({
     mutationFn: async (credentials: LoginCredentials) => {
-      const response = await axiosInstance.post('api/auth/login', credentials);
-      return response.data;
+      await axiosInstance.post('api/auth/login', credentials);
     },
   });
 }
@@ -460,8 +364,8 @@ export function useRefreshAllData(): UseMutationResult<LineItemInterface[], Erro
 
   return useMutation({
     mutationFn: async () => {
-      const response = await axiosInstance.post('api/refresh/all');
-      return response.data.data as LineItemInterface[];
+      const response = await axiosInstance.post<Schemas['LineItemListResponse']>('api/refresh/all');
+      return response.data.data;
     },
     // The response is the Inbox after syncing, so it needs no refetch
     onSuccess: (unfiled) => {
@@ -472,17 +376,14 @@ export function useRefreshAllData(): UseMutationResult<LineItemInterface[], Erro
   });
 }
 
-interface RefreshAccountData {
-  accountId: string;
-  source: 'stripe' | 'venmo' | 'splitwise';
-}
+type RefreshAccountData = Schemas['RefreshAccountIn'];
 
 export function useRefreshAccount(): UseMutationResult<void, Error, RefreshAccountData> {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ accountId, source }: RefreshAccountData) => {
-      await axiosInstance.post('api/refresh/account', { accountId, source });
+    mutationFn: async (data: RefreshAccountData) => {
+      await axiosInstance.post('api/refresh/account', data);
     },
     onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'lineItems'], ['events', 'monthlyBreakdown']),
   });
@@ -493,7 +394,7 @@ export function useSubscribeToAccount(): UseMutationResult<void, Error, string> 
 
   return useMutation({
     mutationFn: async (accountId: string) => {
-      await axiosInstance.post('api/subscribe_to_account', { account_id: accountId });
+      await axiosInstance.post('api/subscribe_to_account', { account_id: accountId } satisfies Schemas['SubscribeIn']);
     },
     onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances']),
   });
@@ -502,8 +403,9 @@ export function useSubscribeToAccount(): UseMutationResult<void, Error, string> 
 export function useRelinkAccount(): UseMutationResult<string, Error, string> {
   return useMutation({
     mutationFn: async (accountId: string) => {
-      const response = await axiosInstance.post(`api/relink_account/${accountId}`);
-      return response.data.clientSecret;
+      const response = await axiosInstance.post<Schemas['RelinkResponse']>(`api/relink_account/${accountId}`);
+      // Empty when the account doesn't need relinking, which leaves Stripe's window closed
+      return response.data.data.client_secret ?? '';
     },
   });
 }
@@ -511,43 +413,15 @@ export function useRelinkAccount(): UseMutationResult<string, Error, string> {
 export function useCreateFinancialConnectionsSession(): UseMutationResult<string, Error, void> {
   return useMutation({
     mutationFn: async () => {
-      const response = await axiosInstance.post('api/create-fc-session');
-      return response.data.clientSecret;
+      const response = await axiosInstance.post<Schemas['SessionResponse']>('api/create-fc-session');
+      return response.data.data.client_secret;
     },
   });
 }
 
 // Event Hints
-export interface EventHint {
-  id: string;
-  name: string;
-  cel_expression: string;
-  prefill_name: string;
-  prefill_category: string | null;
-  prefill_category_id: string | null;
-  display_order: number;
-  is_active: boolean;
-}
-
-export interface EventHintSuggestion {
-  name: string;
-  category: string | null;
-  matched_hint_id: string | null;
-  matched_hint_name: string | null;
-  category_id?: string | null;
-  source?: 'event_hint' | 'stripe_personal_finance';
-  source_metadata?: {
-    mapping_version?: number;
-    primary_label?: string;
-    detailed_label?: string | null;
-    confidence_level?: string;
-    // Group suggestions: unique selected items and the distinct labels that agreed.
-    selected_count?: number;
-    labels?: { primary_label: string; detailed_label: string | null }[];
-    name_hint_id?: string;
-    name_hint_name?: string;
-  };
-}
+export type EventHint = Schemas['EventHintListResponse.EventHintOut'];
+export type EventHintSuggestion = Schemas['EventHintSuggestionResponse.EventHintSuggestionOut'];
 
 interface AcceptEventSuggestionData {
   suggestionId: string;
@@ -560,8 +434,9 @@ export function useAcceptEventSuggestion(): UseMutationResult<EventInterface, Er
 
   return useMutation({
     mutationFn: async ({ suggestionId, name, categoryId }: AcceptEventSuggestionData) => {
-      const response = await axiosInstance.post(`api/event-suggestions/${suggestionId}/accept`, { name, category_id: categoryId });
-      return response.data as EventInterface;
+      const body: Schemas['EventSuggestionAcceptIn'] = { name, category_id: categoryId };
+      const response = await axiosInstance.post<Schemas['EventSingleResponse']>(`api/event-suggestions/${suggestionId}/accept`, body);
+      return response.data.data;
     },
     onSuccess: () => invalidate(queryClient, ['events', 'lineItems', 'monthlyBreakdown']),
   });
@@ -582,14 +457,14 @@ export function useRejectEventSuggestion(): UseMutationResult<void, Error, strin
   });
 }
 
-export type CategoryOption = components['schemas']['CategoryListResponse.CategoryOut'];
+export type CategoryOption = Schemas['CategoryListResponse.CategoryOut'];
 
 export function useEventHints(): UseQueryResult<EventHint[]> {
   return useQuery({
     queryKey: queryKeys.eventHints(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/event-hints');
-      return response.data.data as EventHint[];
+      const response = await axiosInstance.get<Schemas['EventHintListResponse']>('api/event-hints');
+      return response.data.data;
     },
     staleTime: LOOKUP_STALE_TIME_MS,
   });
@@ -599,36 +474,36 @@ export function useCategories(): UseQueryResult<CategoryOption[]> {
   return useQuery({
     queryKey: queryKeys.categories(),
     queryFn: async () => {
-      const response = await axiosInstance.get('api/categories');
-      return response.data.data as CategoryOption[];
+      const response = await axiosInstance.get<Schemas['CategoryListResponse']>('api/categories');
+      return response.data.data;
     },
     staleTime: LOOKUP_STALE_TIME_MS,
   });
 }
 
-type CreateCategoryData = components['schemas']['CategoryCreateIn'];
+type CreateCategoryData = Schemas['CategoryCreateIn'];
 
 export function useCreateCategory(): UseMutationResult<CategoryOption, Error, CreateCategoryData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (data: CreateCategoryData) => {
-      const response = await axiosInstance.post('api/categories', data);
-      return response.data.data as CategoryOption;
+      const response = await axiosInstance.post<Schemas['CategorySingleResponse']>('api/categories', data);
+      return response.data.data;
     },
     onSuccess: () => invalidate(queryClient, ['categories']),
   });
 }
 
-type UpdateCategoryData = components['schemas']['CategoryUpdateIn'] & { id: string };
+type UpdateCategoryData = Schemas['CategoryUpdateIn'] & { id: string };
 
 export function useUpdateCategory(): UseMutationResult<CategoryOption, Error, UpdateCategoryData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async ({ id, ...data }: UpdateCategoryData) => {
-      const response = await axiosInstance.put(`api/categories/${id}`, data);
-      return response.data.data as CategoryOption;
+      const response = await axiosInstance.put<Schemas['CategorySingleResponse']>(`api/categories/${id}`, data);
+      return response.data.data;
     },
     onSuccess: () => invalidate(queryClient, ['categories']),
   });
@@ -650,51 +525,38 @@ export function useEvaluateEventHints(lineItemIds: string[], enabled: boolean = 
     queryKey: queryKeys.eventHintSuggestion(lineItemIds),
     queryFn: async () => {
       if (lineItemIds.length === 0) return null;
-      const response = await axiosInstance.post('api/event-hints/evaluate', { line_item_ids: lineItemIds });
-      return response.data.data.suggestion as EventHintSuggestion | null;
+      const response = await axiosInstance.post<Schemas['EventHintSuggestionResponse']>('api/event-hints/evaluate', { line_item_ids: lineItemIds });
+      return response.data.data.suggestion;
     },
     enabled: enabled && lineItemIds.length > 0,
     staleTime: LIST_STALE_TIME_MS,
   });
 }
 
-interface CreateEventHintData {
-  name: string;
-  cel_expression: string;
-  prefill_name: string;
-  prefill_category_id?: string | null;
-  is_active?: boolean;
-}
+type CreateEventHintData = Schemas['EventHintCreateIn'];
 
 export function useCreateEventHint(): UseMutationResult<EventHint, Error, CreateEventHintData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (data: CreateEventHintData) => {
-      const response = await axiosInstance.post('api/event-hints', data);
-      return response.data.data as EventHint;
+      const response = await axiosInstance.post<Schemas['EventHintSingleResponse']>('api/event-hints', data);
+      return response.data.data;
     },
     // Hints decide suggestions, so cached suggestions go stale with them
     onSuccess: () => invalidate(queryClient, ['eventHints', 'eventHintSuggestion']),
   });
 }
 
-interface UpdateEventHintData {
-  id: string;
-  name?: string;
-  cel_expression?: string;
-  prefill_name?: string;
-  prefill_category_id?: string | null;
-  is_active?: boolean;
-}
+type UpdateEventHintData = Schemas['EventHintUpdateIn'] & { id: string };
 
 export function useUpdateEventHint(): UseMutationResult<EventHint, Error, UpdateEventHintData> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async ({ id, ...data }: UpdateEventHintData) => {
-      const response = await axiosInstance.put(`api/event-hints/${id}`, data);
-      return response.data.data as EventHint;
+      const response = await axiosInstance.put<Schemas['EventHintSingleResponse']>(`api/event-hints/${id}`, data);
+      return response.data.data;
     },
     // Hints decide suggestions, so cached suggestions go stale with them
     onSuccess: () => invalidate(queryClient, ['eventHints', 'eventHintSuggestion']),
@@ -725,16 +587,11 @@ export function useReorderEventHints(): UseMutationResult<void, Error, string[]>
   });
 }
 
-interface ValidateCelResult {
-  is_valid: boolean;
-  error?: string;
-}
-
-export function useValidateCelExpression(): UseMutationResult<ValidateCelResult, Error, string> {
+export function useValidateCelExpression(): UseMutationResult<Schemas['CelValidationResponse.CelValidationResult'], Error, string> {
   return useMutation({
     mutationFn: async (celExpression: string) => {
-      const response = await axiosInstance.post('api/event-hints/validate', { cel_expression: celExpression });
-      return response.data.data as ValidateCelResult;
+      const response = await axiosInstance.post<Schemas['CelValidationResponse']>('api/event-hints/validate', { cel_expression: celExpression });
+      return response.data.data;
     },
   });
 }

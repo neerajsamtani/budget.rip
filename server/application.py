@@ -4,8 +4,8 @@ import sys
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from apiflask import APIFlask
-from flask import Response, jsonify, request
+from apiflask import APIFlask, abort
+from flask import current_app, request
 from flask_bcrypt import Bcrypt
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager, get_current_user, jwt_required
@@ -41,6 +41,9 @@ from resources.event_suggestion import event_suggestions_blueprint
 from resources.line_item import all_line_items, line_items_blueprint
 from resources.manual_transaction import manual_transaction_blueprint
 from resources.monthly_breakdown import monthly_breakdown_blueprint
+from resources.schemas.accounts import ConnectedAccountListResponse, PaymentMethodListResponse, RefreshAccountIn
+from resources.schemas.common import ERROR_RESPONSES, SECURITY, MessageResponse
+from resources.schemas.line_item import LineItemListResponse
 from resources.splitwise import (
     refresh_splitwise,
     splitwise_blueprint,
@@ -134,7 +137,13 @@ application.register_blueprint(categories_blueprint)
 @application.error_processor
 def handle_apiflask_error(error):
     """Map APIFlask's default {"message": "..."} error shape to {"error": "..."} for consistency."""
-    return {"error": error.message}, error.status_code, error.headers
+    message = error.message
+    # Schema validation failures name each bad field, since the client shows this message as is
+    if message == current_app.config["VALIDATION_ERROR_DESCRIPTION"]:
+        message = "; ".join(
+            f"{field}: {' '.join(problems)}" for fields in error.detail.values() for field, problems in fields.items()
+        )
+    return {"error": message}, error.status_code, error.headers
 
 
 @application.errorhandler(Exception)
@@ -143,7 +152,7 @@ def handle_unexpected_error(err):
     if isinstance(err, HTTPException):
         return err.get_response()
     logger.exception("Unhandled exception", exc_info=err)
-    return jsonify({"error": "Internal server error"}), 500
+    return {"error": "Internal server error"}, 500
 
 
 # Register a callback function that loads a user from your database whenever
@@ -156,18 +165,21 @@ def user_lookup_callback(_jwt_header: Dict[str, Any], jwt_data: Dict[str, Any]) 
     return get_user_by_id(user_id)
 
 
-@application.route("/api/")
-def index_api() -> tuple[Response, int]:
-    return jsonify("Welcome to Budgit API"), 200
+@application.get("/api/")
+@application.output(MessageResponse)
+def index_api():
+    return MessageResponse(message="Welcome to Budgit API")
 
 
-@application.route("/api/refresh/scheduled")
-def schedule_refresh_api() -> tuple[Response, int]:
+@application.get("/api/refresh/scheduled")
+@application.output(MessageResponse)
+@application.doc(responses={401: {"description": "Missing or wrong X-Refresh-Secret"}})
+def schedule_refresh_api():
     # This endpoint is called by an unauthenticated cron, so it's protected by a
     # shared secret header instead of a JWT. compare_digest prevents timing attacks.
     provided_secret = request.headers.get("X-Refresh-Secret", "")
     if not SCHEDULED_REFRESH_SECRET or not secrets.compare_digest(provided_secret, SCHEDULED_REFRESH_SECRET):
-        return jsonify({"error": "Unauthorized"}), 401
+        abort(401, message="Unauthorized")
 
     logger.info("Initiating scheduled refresh at " + str(datetime.now()))
     try:
@@ -176,13 +188,16 @@ def schedule_refresh_api() -> tuple[Response, int]:
         generate_event_suggestions()
     except Exception as e:
         logger.error("Error refreshing all: " + str(e))
-        return jsonify({"error": "Refresh failed"}), 500
-    return jsonify({"message": "success"}), 200
+        abort(500, message="Refresh failed")
+    return MessageResponse(message="success")
 
 
-@application.route("/api/refresh/all", methods=["POST"])
+@application.post("/api/refresh/all")
+@application.output(LineItemListResponse)
+@application.doc(security=SECURITY)
 @jwt_required()
-def refresh_all_api() -> tuple[Response, int]:
+def refresh_all_api():
+    """Sync every source, then return the Inbox."""
     refresh_all()
     create_consistent_line_items()
     user_id = get_current_user()["id"]
@@ -191,12 +206,15 @@ def refresh_all_api() -> tuple[Response, int]:
         only_line_items_to_review=True,
         suggestion_user_id=user_id,
     )
-    return jsonify({"data": line_items}), 200
+    return {"data": line_items}
 
 
-@application.route("/api/refresh/account", methods=["POST"])
+@application.post("/api/refresh/account")
+@application.input(RefreshAccountIn, arg_name="body")
+@application.output(MessageResponse)
+@application.doc(security=SECURITY, responses=ERROR_RESPONSES)
 @jwt_required()
-def refresh_single_account_api() -> tuple[Response, int]:
+def refresh_single_account_api(body: RefreshAccountIn):
     """
     Refresh data for a single connected account.
 
@@ -204,37 +222,28 @@ def refresh_single_account_api() -> tuple[Response, int]:
     For Venmo/Splitwise: refreshes all data (user-level integrations).
     """
     try:
-        data = request.get_json()
-        account_id = data.get("accountId")
-        source = data.get("source")
-
-        if not account_id or not source:
-            return jsonify({"error": "accountId and source are required"}), 400
-
-        if source == "stripe":
-            refresh_transactions(account_id)
+        if body.source == "stripe":
+            refresh_transactions(body.account_id)
             stripe_to_line_items()
-        elif source == "venmo":
+        elif body.source == "venmo":
             refresh_venmo()
             venmo_to_line_items()
-        elif source == "splitwise":
+        else:
             refresh_splitwise()
             splitwise_to_line_items()
-        else:
-            return jsonify({"error": f"Invalid source: {source}"}), 400
 
         generate_event_suggestions(get_current_user()["id"])
-
-        return jsonify({"message": "success"}), 200
-
     except Exception as e:
-        logger.error(f"Error refreshing account {account_id}: {str(e)}")
-        return jsonify({"error": str(e)}), 500
+        logger.error(f"Error refreshing account {body.account_id}: {str(e)}")
+        abort(500, message=str(e))
+    return MessageResponse(message="success")
 
 
-@application.route("/api/connected_accounts", methods=["GET"])
+@application.get("/api/connected_accounts")
+@application.output(ConnectedAccountListResponse)
+@application.doc(security=SECURITY)
 @jwt_required()
-def get_connected_accounts_api() -> tuple[Response, int]:
+def get_connected_accounts_api():
     connected_accounts: List[Dict[str, Any]] = []
     # # venmo
     profile: User | None = get_venmo_client().my_profile()
@@ -252,17 +261,15 @@ def get_connected_accounts_api() -> tuple[Response, int]:
     # stripe
     bank_accounts: List[Dict[str, Any]] = get_all_bank_accounts(None)
     connected_accounts.append({"stripe": bank_accounts})
-    return jsonify(connected_accounts), 200
+    return {"data": connected_accounts}
 
 
-@application.route("/api/payment_methods", methods=["GET"])
+@application.get("/api/payment_methods")
+@application.output(PaymentMethodListResponse)
+@application.doc(security=SECURITY)
 @jwt_required()
-def get_payment_methods_api() -> tuple[Response, int]:
-    """
-    Get all payment methods.
-
-    Returns full payment method objects including id, name, type, and is_active.
-    """
+def get_payment_methods_api():
+    """Get all payment methods."""
     from models.database import SessionLocal
     from models.sql_models import PaymentMethod
 
@@ -277,7 +284,7 @@ def get_payment_methods_api() -> tuple[Response, int]:
             }
             for pm in payment_methods
         ]
-        return jsonify({"data": result}), 200
+        return {"data": result}
 
 
 # TODO: Need to add webhooks for updates after the server has started

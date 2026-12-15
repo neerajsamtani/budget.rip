@@ -197,7 +197,7 @@ class TestEventAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
         assert data["id"] == event_id
         assert data["name"] == "Test Event"
         assert data["amount"] == 100
@@ -254,7 +254,7 @@ class TestEventAPI:
         )
 
         assert response.status_code == 201
-        response_data = response.get_json()
+        response_data = response.get_json()["data"]
         assert response_data["amount"] == 150
         assert response_data["name"] == "Test Event"
         assert response_data["is_duplicate_transaction"] is False
@@ -282,6 +282,7 @@ class TestEventAPI:
         """Creating an event requires at least one line item"""
         new_event_data = {
             "name": "Test Event",
+            "category": "Dining",
             "date": "2023-01-01",
             "line_items": [],
             "tags": ["test"],
@@ -295,7 +296,7 @@ class TestEventAPI:
         )
 
         assert response.status_code == 400
-        assert response.get_data(as_text=True).strip() == '"Failed to Create Event: No Line Items Submitted"'
+        assert response.get_json()["error"] == "line_items: List should have at least 1 item after validation, not 0"
 
     def test_duplicate_flag_uses_first_line_item_amount(self, test_client, jwt_token, flask_app, create_line_item_via_manual):
         """Duplicate transaction events use only the first line item amount"""
@@ -332,7 +333,7 @@ class TestEventAPI:
         )
 
         assert response.status_code == 201
-        response_data = response.get_json()
+        response_data = response.get_json()["data"]
         created_event_id = response_data["id"]
 
         # Verify event was created with correct amount (should be line_item_1 amount only)
@@ -378,7 +379,7 @@ class TestEventAPI:
         )
 
         assert response.status_code == 201
-        response_data = response.get_json()
+        response_data = response.get_json()["data"]
         created_event_id = response_data["id"]
 
         # Verify event was created with earliest line item date
@@ -432,8 +433,8 @@ class TestEventAPI:
             headers={"Authorization": "Bearer " + jwt_token},
         )
 
-        assert response.status_code == 200
-        assert response.get_data(as_text=True).strip() == '"Deleted Event"'
+        assert response.status_code == 204
+        assert response.get_data(as_text=True) == ""
 
         # Verify event was deleted
         with flask_app.app_context():
@@ -508,7 +509,7 @@ class TestEventAPI:
         )
 
         assert response.status_code == 200
-        response_data = response.get_json()
+        response_data = response.get_json()["data"]
         assert response_data["name"] == "Updated Event"
         assert response_data["category"] == "Shopping"
         assert response_data["amount"] == 150  # 100 + 50
@@ -589,7 +590,7 @@ class TestEventAPI:
 
         assert response.status_code == 400
         data = response.get_json()
-        assert data["error"] == "Event must have at least one line item"
+        assert data["error"] == "line_items: List should have at least 1 item after validation, not 0"
 
     def test_updating_event_without_tags_or_duplicate_flag_preserves_existing_values(
         self,
@@ -628,7 +629,7 @@ class TestEventAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
         assert data["name"] == "Renamed Event"
         assert data["tags"] == ["vacation"]
         assert data["is_duplicate_transaction"] is True

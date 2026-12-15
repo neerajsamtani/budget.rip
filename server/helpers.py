@@ -2,7 +2,7 @@ import json
 import re
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Dict, List, TypeVar, Union
+from typing import Any, Dict, List, TypeVar
 
 from apiflask import abort
 from flask_bcrypt import check_password_hash, generate_password_hash
@@ -60,20 +60,6 @@ def to_dict_robust(obj: Any) -> Dict[str, Any]:
     except Exception:
         # Final fallback to original to_dict
         return to_dict(obj)
-
-
-def str_to_bool(value: Union[str, bool, None]) -> bool:
-    """Convert string to boolean."""
-    if isinstance(value, bool):
-        return value
-    if value is None:
-        return False
-    if value.lower() in ("yes", "true", "t", "y", "1"):
-        return True
-    elif value.lower() in ("no", "false", "f", "n", "0"):
-        return False
-    else:
-        raise ValueError(f'Cannot convert "{value}" to boolean')
 
 
 def html_date_to_posix(date: str) -> float:

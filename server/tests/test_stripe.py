@@ -132,7 +132,7 @@ class TestStripeAPI:
         )
 
         assert response.status_code == 200
-        assert response.get_data(as_text=True).strip() == '"Refreshed Stripe Connection"'
+        assert response.get_json() == {"message": "Refreshed Stripe Connection"}
         mock_refresh.assert_called_once()
         mock_convert.assert_called_once_with()
 
@@ -178,8 +178,7 @@ class TestStripeAPI:
 
             assert response.status_code == 200
             data = response.get_json()
-            assert "clientSecret" in data
-            assert data["clientSecret"] == "fcsess_test123_secret"
+            assert data["data"]["client_secret"] == "fcsess_test123_secret"
             expected_params = {
                 "account_holder": {"type": "customer", "customer": "cus_test123"},
                 "permissions": ["transactions", "balances"],
@@ -252,7 +251,7 @@ class TestStripeAPI:
         )
 
         assert response.status_code == 400
-        assert "No Accounts Submitted" in response.get_data(as_text=True)
+        assert response.get_json() == {"error": "Failed to Create Accounts: No Accounts Submitted"}
 
     def test_accounts_endpoint_returns_404(self, test_client, jwt_token, flask_app, mocker):
         """Accounts endpoint returns 404 (not implemented)"""
@@ -312,7 +311,7 @@ class TestStripeAPI:
             )
 
             assert response.status_code == 200
-            data = response.get_json()
+            data = response.get_json()["data"]
             assert "fca_test123" in data
             account_data = data["fca_test123"]
             assert account_data["balance"] == 100.0
@@ -339,7 +338,7 @@ class TestStripeAPI:
             )
 
             assert response.status_code == 200
-            assert response.get_data(as_text=True).strip() == '"succeeded"'
+            assert response.get_json() == {"data": {"transaction_refresh_status": "succeeded"}}
 
     def test_refresh_account_updates_account_data(self, flask_app, jwt_token, mocker):
         """Refreshing account updates stored account data"""
@@ -364,7 +363,7 @@ class TestStripeAPI:
 
             assert response.status_code == 200
             data = response.get_json()
-            assert data["data"] == "success"
+            assert data == {"message": "Refreshed account"}
 
     def test_relink_account_returns_new_session_secret(self, test_client, jwt_token, flask_app, mocker):
         """Relinking account returns new session client secret"""
@@ -374,7 +373,7 @@ class TestStripeAPI:
         with flask_app.app_context():
             mock_retrieve = mocker.patch("resources.stripe.stripe.financial_connections.Account.retrieve")
             mock_check_can_relink = mocker.patch("resources.stripe.check_can_relink")
-            mock_create_session = mocker.patch("resources.stripe.create_fc_session_api")
+            mock_create_session = mocker.patch("resources.stripe.create_fc_session", return_value="fcsess_test123_secret")
 
             # Mock account
             mock_account = mocker.MagicMock()
@@ -386,19 +385,14 @@ class TestStripeAPI:
             # Mock check_can_relink to return True (relink required)
             mock_check_can_relink.return_value = True
 
-            # Mock session creation
-            mock_session_response = mocker.Mock()
-            mock_session_response.json = {"client_secret": "fcsess_test123_secret"}
-            mock_create_session.return_value = (mock_session_response, 200)
-
             response = test_client.post(
                 "/api/relink_account/fca_test123",
                 headers={"Authorization": "Bearer " + jwt_token},
             )
 
             assert response.status_code == 200
-            data = response.get_json()
-            assert "client_secret" in data
+            assert response.get_json() == {"data": {"relink_required": True, "client_secret": "fcsess_test123_secret"}}
+            mock_create_session.assert_called_once_with("fcauth_test123")
 
     def test_active_account_does_not_need_relink(self, test_client, jwt_token, flask_app, mocker):
         """Active account returns relink_required=false"""
@@ -425,8 +419,7 @@ class TestStripeAPI:
             )
 
             assert response.status_code == 200
-            data = response.get_json()
-            assert not data["relink_required"]
+            assert response.get_json() == {"data": {"relink_required": False, "client_secret": None}}
 
     def test_refresh_transactions_fetches_new_transactions(self, flask_app, jwt_token, mocker):
         """Refreshing transactions fetches new transactions from Stripe"""
@@ -974,7 +967,7 @@ class TestAccountBalances:
             )
 
             assert response.status_code == 200
-            data = response.get_json()
+            data = response.get_json()["data"]
             assert "fca_test789" in data
             assert data["fca_test789"]["balance"] == 150.50
             assert data["fca_test789"]["currency"] == "usd"

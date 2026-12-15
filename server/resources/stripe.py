@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional
 
 import requests  # Still needed for Authorization endpoint (not yet in SDK)
 import stripe
-from flask import Blueprint, Response, jsonify, request
+from apiflask import APIBlueprint, abort
 from flask_jwt_extended import get_current_user, jwt_required
 
 from clients import stripe_client
@@ -22,6 +22,16 @@ from queries import (
     get_transactions,
 )
 from resources.line_item import LineItem
+from resources.schemas.common import ERROR_RESPONSES, SECURITY, MessageResponse
+from resources.schemas.stripe import (
+    AccountBalancesResponse,
+    BankAccountListResponse,
+    BankAccountsIn,
+    RelinkResponse,
+    SessionResponse,
+    SubscribeIn,
+    SubscribeResponse,
+)
 from utils.event_suggestions import generate_event_suggestions
 from utils.pg_bulk_ops import (
     bulk_upsert_bank_accounts,
@@ -31,7 +41,7 @@ from utils.pg_bulk_ops import (
 
 logger = logging.getLogger(__name__)
 
-stripe_blueprint = Blueprint("stripe", __name__)
+stripe_blueprint = APIBlueprint("stripe", __name__)
 
 if STRIPE_API_KEY is None:
     raise Exception("Stripe API Key is not set")
@@ -135,61 +145,70 @@ def refresh_account_balances(account_ids: Optional[List[str]] = None) -> int:
     return updated_count
 
 
-@stripe_blueprint.route("/api/refresh/stripe")
+@stripe_blueprint.get("/api/refresh/stripe")
+@stripe_blueprint.output(MessageResponse)
+@stripe_blueprint.doc(security=SECURITY)
 @jwt_required()
-def refresh_stripe_api() -> tuple[Response, int]:
+def refresh_stripe_api():
     refresh_stripe()
     stripe_to_line_items()
     generate_event_suggestions(get_current_user()["id"])
-    return jsonify("Refreshed Stripe Connection"), 200
+    return MessageResponse(message="Refreshed Stripe Connection")
 
 
-@stripe_blueprint.route("/api/create-fc-session", methods=["POST"])
-@jwt_required()
-def create_fc_session_api(
-    relink_auth: Optional[str] = None,
-) -> tuple[Response, int]:
+def create_fc_session(relink_auth: Optional[str] = None) -> str:
+    """Start a Financial Connections session and return the client secret that opens it in Stripe.js."""
     try:
-        try:
-            customer: stripe.Customer = stripe.Customer.retrieve(STRIPE_CUSTOMER_ID)
-        except stripe.InvalidRequestError:
-            logger.info("Creating a new customer...")
-            customer: stripe.Customer = stripe.Customer.create(email=STRIPE_CUSTOMER_EMAIL, name=STRIPE_CUSTOMER_NAME)
+        customer: stripe.Customer = stripe.Customer.retrieve(STRIPE_CUSTOMER_ID)
+    except stripe.InvalidRequestError:
+        logger.info("Creating a new customer...")
+        customer: stripe.Customer = stripe.Customer.create(email=STRIPE_CUSTOMER_EMAIL, name=STRIPE_CUSTOMER_NAME)
 
-        session_params: Dict[str, Any] = {
-            "account_holder": {"type": "customer", "customer": customer["id"]},
-            "permissions": ["transactions", "balances"],
-            "manual_entry": {"mode": "disabled"},
-            "filters": {"require_payment_method_support": "none"},
-        }
+    session_params: Dict[str, Any] = {
+        "account_holder": {"type": "customer", "customer": customer["id"]},
+        "permissions": ["transactions", "balances"],
+        "manual_entry": {"mode": "disabled"},
+        "filters": {"require_payment_method_support": "none"},
+    }
 
-        if relink_auth:
-            session_params["relink_options"] = {"authorization": relink_auth}
+    if relink_auth:
+        session_params["relink_options"] = {"authorization": relink_auth}
 
-        session = stripe.financial_connections.Session.create(**session_params)
+    return stripe.financial_connections.Session.create(**session_params)["client_secret"]
 
-        return jsonify({"clientSecret": session["client_secret"]}), 200
+
+@stripe_blueprint.post("/api/create-fc-session")
+@stripe_blueprint.output(SessionResponse)
+@stripe_blueprint.doc(security=SECURITY)
+@jwt_required()
+def create_fc_session_api():
+    try:
+        return {"data": {"client_secret": create_fc_session()}}
     except Exception as e:
         logger.error(f"Error creating financial connections session: {e}")
-        return jsonify({"error": "Request failed"}), 500
+        abort(500, message="Request failed")
 
 
-@stripe_blueprint.route("/api/create_accounts", methods=["POST"])
+@stripe_blueprint.post("/api/create_accounts")
+@stripe_blueprint.input(BankAccountsIn, arg_name="body")
+@stripe_blueprint.output(BankAccountListResponse, status_code=201)
+@stripe_blueprint.doc(security=SECURITY, responses=ERROR_RESPONSES)
 @jwt_required()
-def create_accounts_api() -> tuple[Response, int]:
-    new_accounts: List[Dict[str, Any]] = request.get_json()
-    if len(new_accounts) == 0:
-        return jsonify("Failed to Create Accounts: No Accounts Submitted"), 400
-
+def create_accounts_api(body: BankAccountsIn):
+    new_accounts: List[Dict[str, Any]] = body.model_dump()
+    if not new_accounts:
+        abort(400, message="Failed to Create Accounts: No Accounts Submitted")
     with SessionLocal.begin() as db:
         bulk_upsert_bank_accounts(db, new_accounts)
 
-    return jsonify({"data": new_accounts}), 201
+    return {"data": new_accounts}, 201
 
 
-@stripe_blueprint.route("/api/get_accounts/<session_id>")
+@stripe_blueprint.get("/api/get_accounts/<session_id>")
+@stripe_blueprint.output(BankAccountListResponse)
+@stripe_blueprint.doc(security=SECURITY)
 @jwt_required()
-def get_accounts_api(session_id: str) -> tuple[Response, int]:
+def get_accounts_api(session_id: str):
     try:
         session: stripe.financial_connections.Session = stripe.financial_connections.Session.retrieve(session_id)
         accounts: List[Dict[str, Any]] = session["accounts"]
@@ -197,63 +216,55 @@ def get_accounts_api(session_id: str) -> tuple[Response, int]:
         with SessionLocal.begin() as db:
             bulk_upsert_bank_accounts(db, accounts)
 
-        return jsonify({"accounts": accounts}), 200
+        return {"data": accounts}
     except Exception as e:
         logger.error(f"Error retrieving accounts for session {session_id}: {e}")
-        return jsonify({"error": "Request failed"}), 500
+        abort(500, message="Request failed")
 
 
-@stripe_blueprint.route("/api/accounts_and_balances")
+@stripe_blueprint.get("/api/accounts_and_balances")
+@stripe_blueprint.output(AccountBalancesResponse)
+@stripe_blueprint.doc(security=SECURITY)
 @jwt_required()
-def get_accounts_and_balances_api() -> tuple[Response, int]:
+def get_accounts_and_balances_api():
     """
     Get bank accounts with their latest balances.
 
     Balances are pre-fetched and stored on account records via refresh_account_balances()
     to avoid N+1 query problem (previously made one Stripe API call per account).
     """
-    accounts: List[Dict[str, Any]] = get_all_bank_accounts(None)
     accounts_and_balances: Dict[str, Dict[str, Any]] = {}
 
-    for account in accounts:
-        account_id: str = account["id"]
-        account_name: str = f"{account['institution_name']} {account['display_name']} {account['last4']}"
-
-        if "can_relink" not in account:
-            account["can_relink"] = check_can_relink(account)
-
-        balance = account.get("latest_balance", 0)
+    for account in get_all_bank_accounts(None):
         as_of_dt = account.get("balance_as_of")
-        as_of = int(as_of_dt.timestamp()) if as_of_dt else None
-        currency = account.get("currency", "usd")
-
-        accounts_and_balances[account_id] = {
-            "id": account_id,
-            "name": account_name,
-            "balance": balance,
-            "currency": currency,
-            "as_of": as_of,
+        accounts_and_balances[account["id"]] = {
+            "id": account["id"],
+            "name": f"{account['institution_name']} {account['display_name']} {account['last4']}",
+            "balance": account.get("latest_balance", 0),
+            "currency": account.get("currency", "usd"),
+            "as_of": int(as_of_dt.timestamp()) if as_of_dt else None,
             "status": account["status"],
             "can_relink": account["can_relink"],
         }
 
-    return jsonify(accounts_and_balances), 200
+    return {"data": accounts_and_balances}
 
 
-@stripe_blueprint.route("/api/subscribe_to_account", methods=["POST"])
+@stripe_blueprint.post("/api/subscribe_to_account")
+@stripe_blueprint.input(SubscribeIn, arg_name="body")
+@stripe_blueprint.output(SubscribeResponse)
+@stripe_blueprint.doc(security=SECURITY, responses=ERROR_RESPONSES)
 @jwt_required()
-def subscribe_to_account_api() -> tuple[Response, int]:
+def subscribe_to_account_api(body: SubscribeIn):
     try:
-        account_id: str = request.json.get("account_id")
-        if not account_id:
-            return jsonify({"error": "account_id is required"}), 400
-
-        response = stripe.financial_connections.Account.subscribe(account_id, features=["transactions", "inferred_balances"])
+        response = stripe.financial_connections.Account.subscribe(
+            body.account_id, features=["transactions", "inferred_balances"]
+        )
         refresh_status: str = response.get("transaction_refresh", {}).get("status", "unknown")
-        return jsonify(str(refresh_status)), 200
+        return {"data": {"transaction_refresh_status": str(refresh_status)}}
     except Exception as e:
         logger.error(f"Error subscribing to account: {e}")
-        return jsonify({"error": "Request failed"}), 500
+        abort(500, message="Request failed")
 
 
 def refresh_account(account_id: str) -> None:
@@ -265,32 +276,35 @@ def refresh_account(account_id: str) -> None:
         bulk_upsert_bank_accounts(db, [account])
 
 
-@stripe_blueprint.route("/api/refresh_account/<account_id>")
+@stripe_blueprint.get("/api/refresh_account/<account_id>")
+@stripe_blueprint.output(MessageResponse)
+@stripe_blueprint.doc(security=SECURITY)
 @jwt_required()
-def refresh_account_api(account_id: str) -> tuple[Response, int]:
+def refresh_account_api(account_id: str):
     try:
         refresh_account(account_id)
-        return jsonify({"data": "success"}), 200
+        return MessageResponse(message="Refreshed account")
     except Exception as e:
         logger.error(f"Error refreshing account {account_id}: {e}")
-        return jsonify({"error": "Request failed"}), 500
+        abort(500, message="Request failed")
 
 
-@stripe_blueprint.route("/api/relink_account/<account_id>", methods=["POST"])
+@stripe_blueprint.post("/api/relink_account/<account_id>")
+@stripe_blueprint.output(RelinkResponse)
+@stripe_blueprint.doc(security=SECURITY)
 @jwt_required()
-def relink_account_api(account_id: str) -> tuple[Response, int]:
+def relink_account_api(account_id: str):
     try:
         logger.info(f"Relinking {account_id}")
         account: stripe.financial_connections.Account = stripe.financial_connections.Account.retrieve(account_id)
 
         if not check_can_relink(account):
-            return jsonify({"relink_required": False}), 200
+            return {"data": {"relink_required": False}}
 
-        create_fc_session_response = create_fc_session_api(account["authorization"])
-        return jsonify(create_fc_session_response[0].json), 200
+        return {"data": {"relink_required": True, "client_secret": create_fc_session(account["authorization"])}}
     except Exception as e:
         logger.error(f"Error relinking account {account_id}: {e}")
-        return jsonify({"error": "Request failed"}), 500
+        abort(500, message="Request failed")
 
 
 def refresh_transactions(account_id: str) -> None:
@@ -332,15 +346,17 @@ def refresh_transactions(account_id: str) -> None:
     refresh_account_balances(account_ids=[account_id])
 
 
-@stripe_blueprint.route("/api/refresh_transactions/<account_id>")
+@stripe_blueprint.get("/api/refresh_transactions/<account_id>")
+@stripe_blueprint.output(MessageResponse)
+@stripe_blueprint.doc(security=SECURITY)
 @jwt_required()
-def refresh_transactions_api(account_id: str) -> tuple[Response, int]:
+def refresh_transactions_api(account_id: str):
     try:
         refresh_transactions(account_id)
-        return jsonify("Refreshed Stripe Connection for Given Account"), 200
+        return MessageResponse(message="Refreshed Stripe Connection for Given Account")
     except Exception as e:
         logger.error(f"Error refreshing transactions for account {account_id}: {e}")
-        return jsonify({"error": "Request failed"}), 500
+        abort(500, message="Request failed")
 
 
 def refresh_stripe() -> None:

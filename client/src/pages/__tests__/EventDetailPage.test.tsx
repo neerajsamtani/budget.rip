@@ -75,7 +75,7 @@ function renderEventDetail(initialEntry = '/events/event-1?month=2024-01') {
 function mockDefaultApiResponses() {
     mockAxiosInstance.get.mockImplementation((url: string) => {
         if (url === 'api/events/event-1') {
-            return Promise.resolve({ data: mockEvent });
+            return Promise.resolve({ data: { data: mockEvent } });
         }
         if (url === 'api/events/event-1/line_items_for_event') {
             return Promise.resolve({ data: { data: mockLineItems } });
@@ -91,8 +91,8 @@ function mockDefaultApiResponses() {
         }
         return Promise.resolve({ data: { data: [] } });
     });
-    mockAxiosInstance.put.mockResolvedValue({ data: { ...mockEvent, name: 'Dinner Updated' } });
-    mockAxiosInstance.delete.mockResolvedValue({ data: 'Deleted Event' });
+    mockAxiosInstance.put.mockResolvedValue({ data: { data: { ...mockEvent, name: 'Dinner Updated' } } });
+    mockAxiosInstance.delete.mockResolvedValue({ data: '' });
 }
 
 describe('EventDetailPage', () => {

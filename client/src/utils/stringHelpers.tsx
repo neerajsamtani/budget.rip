@@ -60,8 +60,8 @@ export function formatSuggestionSource(suggestion: SuggestionEvidence): string {
 // Bank descriptions are raw statement text ("UBER *TRIP"), so they lead with the merchant name. Venmo, Splitwise
 // and manual descriptions are written by people, so they lead with the description.
 export function transactionText(lineItem: Pick<LineItemInterface, "source" | "description" | "responsible_party">) {
-    const leadWithParty = lineItem.source === "stripe_api" && !!lineItem.responsible_party;
-    const title = leadWithParty ? lineItem.responsible_party : lineItem.description;
-    const detail = leadWithParty ? lineItem.description : lineItem.responsible_party;
+    const merchant = lineItem.source === "stripe_api" && lineItem.responsible_party;
+    const title = merchant || lineItem.description;
+    const detail = merchant ? lineItem.description : lineItem.responsible_party;
     return { title, detail: detail && detail !== title ? detail : "" };
 }

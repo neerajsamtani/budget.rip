@@ -1,20 +1,20 @@
 import userEvent from '@testing-library/user-event';
 import React, { useState } from 'react';
 import type { LineItemInterface } from "@/hooks/useApi";
-import { mockAxiosInstance, render, screen, waitFor, within } from '../../../utils/test-utils';
+import { mockAxiosInstance, mockLineItem, render, screen, waitFor, within } from '../../../utils/test-utils';
 import { SplitAndLink } from '../SplitAndLink';
 
 const DAY = 24 * 60 * 60;
 const dinner: LineItemInterface = {
-    id: 'li_dinner', date: 1_700_000_000, amount: 90, source: 'stripe_api',
+    ...mockLineItem, id: 'li_dinner', date: 1_700_000_000, amount: 90, source: 'stripe_api',
     description: 'NOPA SAN FRANCISCO', responsible_party: 'Nopa', payment_method: 'Credit Card',
 };
 const alexPayback: LineItemInterface = {
-    id: 'li_alex', date: dinner.date + DAY, amount: -45, source: 'venmo_api',
+    ...mockLineItem, id: 'li_alex', date: dinner.date + DAY, amount: -45, source: 'venmo_api',
     description: 'dinner split', responsible_party: 'Alex', payment_method: 'Venmo',
 };
 const groceries: LineItemInterface = {
-    id: 'li_groceries', date: dinner.date - 10 * DAY, amount: 31.2, source: 'stripe_api',
+    ...mockLineItem, id: 'li_groceries', date: dinner.date - 10 * DAY, amount: 31.2, source: 'stripe_api',
     description: "TRADER JOE'S", responsible_party: "Trader Joe's", payment_method: 'Credit Card',
 };
 
@@ -86,7 +86,7 @@ describe('SplitAndLink', () => {
     it('splitting on Splitwise sends an equal split with the chosen friends and links the imported expense', async () => {
         mockAxiosInstance.post.mockResolvedValue({ data: { data: { id: 7, description: 'Dinner', line_item_id: 'li_splitwise' } } });
         const splitwiseLineItem: LineItemInterface = {
-            id: 'li_splitwise', date: dinner.date, amount: -60, source: 'splitwise_api',
+            ...mockLineItem, id: 'li_splitwise', date: dinner.date, amount: -60, source: 'splitwise_api',
             description: 'Dinner', responsible_party: 'Alex Jordan', payment_method: 'Splitwise',
         };
         render(<Harness lineItems={[dinner, splitwiseLineItem]} />);
