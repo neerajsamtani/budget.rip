@@ -1,21 +1,27 @@
 import json
 import logging
 from datetime import UTC, date, datetime
-from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
 
-from flask import Blueprint, Response, jsonify, request
+from apiflask import APIBlueprint, abort
 from flask_jwt_extended import get_current_user, jwt_required
 
-from helpers import html_date_to_posix, sort_by_date_description, str_to_bool
+from helpers import get_or_404, html_date_to_posix, sort_by_date_description
 from models.database import SessionLocal
 from models.sql_models import LineItem as SQLLineItem
 from models.sql_models import PaymentMethod
 from queries import get_all_line_items, get_line_item_by_id
+from resources.schemas.common import ERROR_RESPONSES, SECURITY
+from resources.schemas.line_item import (
+    LineItemListQuery,
+    LineItemPageResponse,
+    LineItemSingleResponse,
+    LineItemUpdateIn,
+)
 
 logger = logging.getLogger(__name__)
 
-line_items_blueprint = Blueprint("line_items", __name__)
+line_items_blueprint = APIBlueprint("line_items", __name__)
 
 
 class LineItem:
@@ -77,40 +83,26 @@ class LineItem:
         return json.dumps(self, indent=4, default=lambda o: o.__dict__)
 
 
-@line_items_blueprint.route("/api/line_items", methods=["GET"])
+@line_items_blueprint.get("/api/line_items")
+@line_items_blueprint.input(LineItemListQuery, location="query", arg_name="query")
+@line_items_blueprint.output(LineItemPageResponse)
+@line_items_blueprint.doc(security=SECURITY, responses=ERROR_RESPONSES)
 @jwt_required()
-def all_line_items_api() -> tuple[Response, int]:
-    """
-    Get All Line Items
-        - Payment Method (optional)
-        - Only Line Items To Review (optional)
-        - Search (optional): matches description, person or amount
-        - Start Date, End Date (optional): inclusive YYYY-MM-DD, in UTC
-        - Limit (optional)
-        - Offset (optional)
-    """
-    only_line_items_to_review: Optional[bool] = str_to_bool(request.args.get("only_line_items_to_review"))
-    payment_method: Optional[str] = request.args.get("payment_method")
-    limit: Optional[int] = int(request.args["limit"]) if "limit" in request.args else None
-    offset: int = int(request.args.get("offset", 0))
-    try:
-        start_date = date.fromisoformat(request.args["start_date"]) if request.args.get("start_date") else None
-        end_date = date.fromisoformat(request.args["end_date"]) if request.args.get("end_date") else None
-    except ValueError:
-        return jsonify({"error": "start_date and end_date must be YYYY-MM-DD"}), 400
+def all_line_items_api(query: LineItemListQuery):
+    """Get line items, newest first, optionally filtered and paged."""
     line_items: List[Dict[str, Any]] = all_line_items(
-        only_line_items_to_review,
-        payment_method,
-        limit,
-        offset,
+        query.only_line_items_to_review,
+        query.payment_method,
+        query.limit,
+        query.offset,
         suggestion_user_id=get_current_user()["id"],
-        search=request.args.get("search", "").strip() or None,
-        start_date=start_date,
-        end_date=end_date,
+        search=(query.search or "").strip() or None,
+        start_date=query.start_date,
+        end_date=query.end_date,
     )
     line_items_total: float = sum(line_item["amount"] for line_item in line_items)
     logger.info(f"Retrieved {len(line_items)} line items (total: ${line_items_total:.2f})")
-    return jsonify({"total": line_items_total, "data": line_items}), 200
+    return {"total": line_items_total, "data": line_items}
 
 
 def all_line_items(
@@ -137,72 +129,57 @@ def all_line_items(
     return line_items
 
 
-@line_items_blueprint.route("/api/line_items/<line_item_id>", methods=["GET"])
+@line_items_blueprint.get("/api/line_items/<line_item_id>")
+@line_items_blueprint.output(LineItemSingleResponse)
+@line_items_blueprint.doc(security=SECURITY, responses=ERROR_RESPONSES)
 @jwt_required()
-def get_line_item_api(line_item_id: str) -> tuple[Response, int]:
-    """
-    Get A Line Item
-    """
-    line_item: Optional[Dict[str, Any]] = get_line_item_by_id(line_item_id)
-    if line_item is None:
-        logger.warning(f"Line item not found: {line_item_id}")
-        return jsonify({"error": "Line item not found"}), 404
+def get_line_item_api(line_item_id: str):
+    """Get a line item."""
+    line_item = get_or_404(get_line_item_by_id(line_item_id), "Line item not found")
     logger.info(f"Retrieved line item: {line_item_id}")
-    return jsonify(line_item), 200
+    return {"data": line_item}
 
 
-@line_items_blueprint.route("/api/line_items/<line_item_id>", methods=["PUT"])
+@line_items_blueprint.put("/api/line_items/<line_item_id>")
+@line_items_blueprint.input(LineItemUpdateIn, arg_name="body")
+@line_items_blueprint.output(LineItemSingleResponse)
+@line_items_blueprint.doc(security=SECURITY, responses=ERROR_RESPONSES)
 @jwt_required()
-def update_line_item_api(line_item_id: str) -> tuple[Response, int]:
+def update_line_item_api(line_item_id: str, body: LineItemUpdateIn):
     """
     Update a manual line item.
 
     Synced API-backed line items are intentionally read-only so refreshes from
     the source system remain the authority for their normalized fields.
     """
-    data: Dict[str, Any] = request.get_json() or {}
-    required_fields = ["date", "responsible_party", "description", "amount", "payment_method_id"]
-    missing_fields = [field for field in required_fields if field not in data]
-    if missing_fields:
-        return jsonify({"error": f"Missing required fields: {', '.join(missing_fields)}"}), 400
-
     try:
-        posix_date = html_date_to_posix(data["date"])
+        posix_date = html_date_to_posix(body.date)
         transaction_date = datetime.fromtimestamp(posix_date, UTC)
     except Exception:
-        return jsonify({"error": "Invalid date"}), 400
+        abort(400, message="Invalid date")
 
-    try:
-        amount = Decimal(str(data["amount"]))
-    except (InvalidOperation, TypeError, ValueError):
-        return jsonify({"error": "Invalid amount"}), 400
-
-    description = str(data["description"]).strip()
+    description = body.description.strip()
     if not description:
-        return jsonify({"error": "Description is required"}), 400
+        abort(400, message="Description is required")
 
-    responsible_party = str(data.get("responsible_party") or "").strip()
-    notes = data.get("notes")
-    notes = None if notes is None else str(notes)
+    responsible_party = (body.responsible_party or "").strip()
 
     with SessionLocal.begin() as db:
-        line_item = db.query(SQLLineItem).filter(SQLLineItem.id == line_item_id).first()
-        if line_item is None:
-            return jsonify({"error": "Line item not found"}), 404
+        line_item = get_or_404(db.query(SQLLineItem).filter(SQLLineItem.id == line_item_id).first(), "Line item not found")
 
         if not line_item.transaction or line_item.transaction.source != "manual":
-            return jsonify({"error": "Synced line items cannot be edited"}), 400
+            abort(400, message="Synced line items cannot be edited")
 
-        payment_method = db.query(PaymentMethod).filter(PaymentMethod.id == data["payment_method_id"]).first()
+        payment_method = db.query(PaymentMethod).filter(PaymentMethod.id == body.payment_method_id).first()
         if not payment_method:
-            return jsonify({"error": f"Payment method not found: {data['payment_method_id']}"}), 400
+            abort(400, message=f"Payment method not found: {body.payment_method_id}")
 
         line_item.date = transaction_date
-        line_item.amount = amount
+        line_item.amount = body.amount
         line_item.description = description
-        line_item.payment_method_id = data["payment_method_id"]
+        line_item.payment_method_id = body.payment_method_id
         line_item.responsible_party = responsible_party
-        line_item.notes = notes
+        line_item.notes = body.notes
 
         line_item.transaction.transaction_date = transaction_date
         line_item.transaction.source_data = {
@@ -210,10 +187,9 @@ def update_line_item_api(line_item_id: str) -> tuple[Response, int]:
             "date": posix_date,
             "person": responsible_party,
             "description": description,
-            "amount": float(amount),
-            "payment_method_id": data["payment_method_id"],
+            "amount": float(body.amount),
+            "payment_method_id": body.payment_method_id,
         }
 
-    updated_line_item = get_line_item_by_id(line_item_id)
     logger.info(f"Updated line item: {line_item_id}")
-    return jsonify(updated_line_item), 200
+    return {"data": get_line_item_by_id(line_item_id)}

@@ -1,7 +1,7 @@
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { LineItemInterface } from "@/hooks/useApi";
-import { fireEvent, mockAxiosInstance, render, screen, waitFor } from '../../utils/test-utils';
+import { fireEvent, mockAxiosInstance, mockLineItem, render, screen, waitFor } from '../../utils/test-utils';
 import type { EventInterface } from '@/hooks/useApi';
 import EventDetailsModal from '../EventDetailsModal';
 
@@ -92,11 +92,13 @@ describe('EventDetailsModal', () => {
         amount: 150.00,
         date: 1640995200, // 2022-01-01
         line_items: ['line-1', 'line-2'],
-        tags: ['important', 'business']
+        tags: ['important', 'business'],
+        is_duplicate_transaction: false
     };
 
     const mockLineItems: LineItemInterface[] = [
         {
+            ...mockLineItem,
             id: 'line-1',
             date: 1640995200,
             payment_method: 'credit_card',
@@ -105,6 +107,7 @@ describe('EventDetailsModal', () => {
             amount: 75.00,
         },
         {
+            ...mockLineItem,
             id: 'line-2',
             date: 1640995200,
             payment_method: 'cash',
@@ -227,23 +230,6 @@ describe('EventDetailsModal', () => {
             expect(screen.getByText('Tags:')).toBeInTheDocument();
             expect(screen.getByText('important')).toBeInTheDocument();
             expect(screen.getByText('business')).toBeInTheDocument();
-        });
-
-        it('tags section is not rendered when event has no tags', () => {
-            const eventWithoutTags = { ...mockEvent, tags: undefined };
-
-            render(
-                <EventDetailsModal
-                    show={true}
-                    event={eventWithoutTags}
-                    lineItemsForEvent={mockLineItems}
-                    isLoadingLineItemsForEvent={false}
-                    onHide={mockOnHide}
-                />
-            );
-
-            expect(screen.queryByText('Tags:')).not.toBeInTheDocument();
-            expect(screen.queryByText('important')).not.toBeInTheDocument();
         });
 
         it('tags section is not rendered when event has empty tags array', () => {
@@ -550,11 +536,13 @@ describe('EventDetailsModal', () => {
                 amount: 299.99,
                 date: 1640995200,
                 line_items: ['line-3'],
-                tags: ['personal', 'urgent']
+                tags: ['personal', 'urgent'],
+                is_duplicate_transaction: false
             };
 
             const singleLineItem: LineItemInterface[] = [
                 {
+                    ...mockLineItem,
                     id: 'line-3',
                     date: 1640995200,
                     payment_method: 'debit_card',

@@ -1,7 +1,7 @@
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { toast } from 'sonner';
-import { mockAxiosInstance, render, screen, setViewportWidth, waitFor, within } from '../../utils/test-utils';
+import { mockAxiosInstance, mockLineItem, render, screen, setViewportWidth, waitFor, within } from '../../utils/test-utils';
 import { LineItemInterface, useUnfiledLineItems } from '../../hooks/useApi';
 import InboxPage from '../InboxPage';
 
@@ -16,20 +16,20 @@ jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }))
 
 const DAY = 24 * 60 * 60;
 const dinner: LineItemInterface = {
-    id: 'li_dinner', date: 1_700_000_000, amount: 64.5, source: 'stripe_api',
+    ...mockLineItem, id: 'li_dinner', date: 1_700_000_000, amount: 64.5, source: 'stripe_api',
     description: 'NOPA SAN FRANCISCO', responsible_party: 'Nopa', payment_method: 'Credit Card',
 };
 const payback: LineItemInterface = {
-    id: 'li_alex', date: dinner.date, amount: -32.25, source: 'venmo_api',
+    ...mockLineItem, id: 'li_alex', date: dinner.date, amount: -32.25, source: 'venmo_api',
     description: 'dinner split', responsible_party: 'Alex', payment_method: 'Venmo',
 };
 // The Splitwise expense created by a split, once the inbox has refetched it
 const split: LineItemInterface = {
-    id: 'li_split', date: dinner.date, amount: -32.25, source: 'splitwise_api',
+    ...mockLineItem, id: 'li_split', date: dinner.date, amount: -32.25, source: 'splitwise_api',
     description: 'Nopa', responsible_party: 'Alex', payment_method: 'Splitwise',
 };
 const coffee: LineItemInterface = {
-    id: 'li_coffee', date: dinner.date - 5 * DAY, amount: 5.5, source: 'stripe_api',
+    ...mockLineItem, id: 'li_coffee', date: dinner.date - 5 * DAY, amount: 5.5, source: 'stripe_api',
     description: 'BLUE BOTTLE', responsible_party: 'Blue Bottle', payment_method: 'Credit Card',
 };
 

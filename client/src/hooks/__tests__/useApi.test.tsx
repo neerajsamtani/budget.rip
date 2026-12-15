@@ -133,7 +133,7 @@ describe('useApi hooks', () => {
     describe('useEvent', () => {
         it('fetches a specific event', async () => {
             const mockEvent = { id: 'event-123', name: 'Dinner', amount: 42, date: 1640995200, line_items: [] };
-            mockGet.mockResolvedValue({ data: mockEvent });
+            mockGet.mockResolvedValue({ data: { data: mockEvent } });
 
             const { result } = renderHook(() => useEvent('event-123'), {
                 wrapper: createWrapper(),
@@ -155,7 +155,7 @@ describe('useApi hooks', () => {
     describe('useLineItem', () => {
         it('fetches a specific line item', async () => {
             const mockLineItem = { id: 'line-123', description: 'Coffee', amount: 4.5 };
-            mockGet.mockResolvedValue({ data: mockLineItem });
+            mockGet.mockResolvedValue({ data: { data: mockLineItem } });
 
             const { result } = renderHook(() => useLineItem('line-123'), {
                 wrapper: createWrapper(),
@@ -267,7 +267,7 @@ describe('useApi hooks', () => {
                 Dining: [{ amount: 100, date: '2024-01' }],
                 Groceries: [{ amount: 200, date: '2024-01' }],
             };
-            mockGet.mockResolvedValue({ data: mockData });
+            mockGet.mockResolvedValue({ data: { data: mockData } });
 
             const { result } = renderHook(() => useMonthlyBreakdown(), {
                 wrapper: createWrapper(),
@@ -440,7 +440,7 @@ describe('useApi hooks', () => {
     describe('useUpdateLineItem', () => {
         it('updates a line item and invalidates related queries', async () => {
             const updatedLineItem = { id: 'line-123', description: 'Coffee', amount: 4.5 };
-            mockPut.mockResolvedValue({ data: updatedLineItem });
+            mockPut.mockResolvedValue({ data: { data: updatedLineItem } });
 
             const queryClient = createTestQueryClient();
             const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');

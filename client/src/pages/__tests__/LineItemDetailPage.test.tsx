@@ -87,20 +87,20 @@ function renderLineItemDetail(initialEntry = '/line_items/line-1?paymentMethod=C
 function mockApi(lineItem = manualLineItem, eventResponse: typeof assignedEvent | Error = assignedEvent) {
     mockAxiosInstance.get.mockImplementation((url: string) => {
         if (url.startsWith('api/line_items/')) {
-            return Promise.resolve({ data: lineItem });
+            return Promise.resolve({ data: { data: lineItem } });
         }
         if (url === 'api/events/event-1') {
             if (eventResponse instanceof Error) {
                 return Promise.reject(eventResponse);
             }
-            return Promise.resolve({ data: eventResponse });
+            return Promise.resolve({ data: { data: eventResponse } });
         }
         if (url === 'api/payment_methods') {
             return Promise.resolve({ data: { data: paymentMethods } });
         }
         return Promise.resolve({ data: { data: [] } });
     });
-    mockAxiosInstance.put.mockResolvedValue({ data: { ...lineItem, description: 'Coffee beans' } });
+    mockAxiosInstance.put.mockResolvedValue({ data: { data: { ...lineItem, description: 'Coffee beans' } } });
     mockAxiosInstance.delete.mockResolvedValue({});
 }
 

@@ -1,7 +1,7 @@
 import logging
 from typing import Any, Dict, List
 
-from flask import Blueprint, Response, jsonify
+from apiflask import APIBlueprint, abort
 from flask_jwt_extended import get_current_user, jwt_required
 from venmo_api.models.user import User
 
@@ -11,29 +11,32 @@ from helpers import flip_amount
 from models.database import SessionLocal
 from queries import get_transactions
 from resources.line_item import LineItem
+from resources.schemas.common import SECURITY, MessageResponse
 from utils.event_suggestions import generate_event_suggestions
 from utils.pg_bulk_ops import bulk_upsert_line_items, bulk_upsert_transactions
 
 logger = logging.getLogger(__name__)
 
-venmo_blueprint = Blueprint("venmo", __name__)
+venmo_blueprint = APIBlueprint("venmo", __name__)
 
 
 # TODO: Can I remove MOVING_DATE_POSIX
 # TODO: Can I remove PARTIES_TO_IGNORE
 
 
-@venmo_blueprint.route("/api/refresh/venmo")
+@venmo_blueprint.get("/api/refresh/venmo")
+@venmo_blueprint.output(MessageResponse)
+@venmo_blueprint.doc(security=SECURITY)
 @jwt_required()
-def refresh_venmo_api() -> tuple[Response, int]:
+def refresh_venmo_api():
     try:
         refresh_venmo()
         venmo_to_line_items()
         generate_event_suggestions(get_current_user()["id"])
-        return jsonify("Refreshed Venmo Connection"), 200
+        return MessageResponse(message="Refreshed Venmo Connection")
     except Exception as e:
         logger.error(f"Venmo refresh failed: {e}", exc_info=True)
-        return jsonify({"error": "Venmo refresh failed"}), 500
+        abort(500, message="Venmo refresh failed")
 
 
 def refresh_venmo() -> None:

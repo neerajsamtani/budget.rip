@@ -1,13 +1,14 @@
 import type { LineItemInterface } from "@/hooks/useApi";
+import { mockLineItem } from "@/utils/test-utils";
 import { findRelated } from '../relatedTransactions';
 
 const DAY = 24 * 60 * 60;
 const dinner: LineItemInterface = {
-    id: 'li_dinner', date: 1_700_000_000, amount: 120, source: 'stripe_api',
+    ...mockLineItem, id: 'li_dinner', date: 1_700_000_000, amount: 120, source: 'stripe_api',
     description: 'NOPA SAN FRANCISCO', responsible_party: 'Nopa', payment_method: 'Credit Card',
 };
 const venmo = (id: string, amount: number, from: string, daysLater = 1): LineItemInterface => ({
-    id, date: dinner.date + daysLater * DAY, amount, source: 'venmo_api',
+    ...mockLineItem, id, date: dinner.date + daysLater * DAY, amount, source: 'venmo_api',
     description: 'dinner', responsible_party: from, payment_method: 'Venmo',
 });
 

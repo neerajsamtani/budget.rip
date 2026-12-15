@@ -124,11 +124,6 @@ def flask_app():
     app.register_blueprint(venmo_blueprint)
 
     with app.app_context():
-
-        @app.error_processor
-        def handle_apiflask_error(error):
-            return {"error": error.message}, error.status_code, error.headers
-
         jwt = JWTManager(app)
         app.config["JWT_SECRET_KEY"] = JWT_SECRET_KEY
         app.config["JWT_TOKEN_LOCATION"] = ["cookies", "headers"]
@@ -154,6 +149,7 @@ def flask_app():
         from application import (
             get_connected_accounts_api,
             get_payment_methods_api,
+            handle_apiflask_error,
             handle_unexpected_error,
             index_api,
             refresh_all_api,
@@ -161,7 +157,8 @@ def flask_app():
             schedule_refresh_api,
         )
 
-        # Register global error handler to match production behavior
+        # Register the global error handlers to match production behavior
+        app.error_processor(handle_apiflask_error)
         app.register_error_handler(Exception, handle_unexpected_error)
 
         app.add_url_rule("/api/", "index_api", index_api, methods=["GET"])
@@ -351,7 +348,7 @@ def create_event_via_api(test_client, jwt_token):
             headers={"Authorization": f"Bearer {jwt_token}"},
         )
         assert response.status_code == 201
-        return response.get_json()
+        return response.get_json()["data"]
 
     return _create
 

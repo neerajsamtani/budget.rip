@@ -22,11 +22,3 @@ class CategoryListResponse(BaseModel):
 
 class CategorySingleResponse(BaseModel):
     data: CategoryOut
-
-
-class MessageResponse(BaseModel):
-    message: str
-
-
-class ErrorResponse(BaseModel):
-    error: str

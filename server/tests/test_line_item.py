@@ -232,7 +232,7 @@ class TestLineItemAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
         assert data["id"] == line_item_id
         assert data["responsible_party"] == "John Doe"
         assert data["payment_method"] == "Cash"
@@ -273,7 +273,7 @@ class TestLineItemAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
         assert data["id"] == line_item["id"]
         assert data["responsible_party"] == "Jane Smith"
         assert data["description"] == "Updated transaction"
@@ -848,4 +848,6 @@ class TestLineItemFunctions:
         )
 
         assert response.status_code == 400
-        assert response.get_json() == {"error": "start_date and end_date must be YYYY-MM-DD"}
+        assert response.get_json() == {
+            "error": "start_date: Input should be a valid date or datetime, invalid character in year"
+        }

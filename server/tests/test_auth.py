@@ -50,7 +50,7 @@ class TestAuthAPI:
         response = test_client.post("/api/auth/signup", json=signup_data)
 
         assert response.status_code == 201
-        assert response.get_data(as_text=True).strip() == '"Created User"'
+        assert response.get_json() == {"message": "Created User"}
 
         # Verify user was created in database
         with flask_app.app_context():
@@ -86,7 +86,7 @@ class TestAuthAPI:
         response = test_client.post("/api/auth/signup", json=signup_data)
 
         assert response.status_code == 400
-        assert response.get_data(as_text=True).strip() == '"User Already Exists"'
+        assert response.get_json() == {"error": "User Already Exists"}
 
     def test_signup_rejects_email_not_in_gated_list(self, test_client):
         """Signup rejects users whose email is not in the private beta list"""
@@ -101,7 +101,7 @@ class TestAuthAPI:
         response = test_client.post("/api/auth/signup", json=signup_data)
 
         assert response.status_code == 403
-        assert response.get_data(as_text=True).strip() == '"User Not Signed Up For Private Beta"'
+        assert response.get_json() == {"error": "User Not Signed Up For Private Beta"}
 
     def test_signup_requires_email_and_password(self, test_client):
         """Signup fails when required fields are missing"""
@@ -115,7 +115,7 @@ class TestAuthAPI:
         response = test_client.post("/api/auth/signup", json=signup_data_missing_email)
         assert response.status_code == 400
         data = response.get_json()
-        assert data["error"].startswith("Missing required field: email")
+        assert data["error"] == "email: Field required"
 
         # Test with missing password
         signup_data_missing_password = {
@@ -127,7 +127,7 @@ class TestAuthAPI:
         response = test_client.post("/api/auth/signup", json=signup_data_missing_password)
         assert response.status_code == 400
         data = response.get_json()
-        assert data["error"].startswith("Missing required field: password")
+        assert data["error"] == "password: Field required"
 
     def test_login_sets_jwt_cookie_for_valid_credentials(self, test_client, flask_app, create_user_via_api):
         """Login sets JWT cookie when credentials are valid"""
@@ -151,7 +151,7 @@ class TestAuthAPI:
 
         assert response.status_code == 200
         data = response.get_json()
-        assert data["login"] is True
+        assert data == {"message": "Logged in"}
 
         # Check that JWT cookies are set
         assert "access_token_cookie" in response.headers.get("Set-Cookie", "")
@@ -204,7 +204,7 @@ class TestAuthAPI:
         response = test_client.post("/api/auth/login", json=login_data_missing_email)
         assert response.status_code == 400
         data = response.get_json()
-        assert data["error"].startswith("Missing required field: email")
+        assert data["error"] == "email: Field required"
 
         # Test with missing password
         login_data_missing_password = {
@@ -214,7 +214,7 @@ class TestAuthAPI:
         response = test_client.post("/api/auth/login", json=login_data_missing_password)
         assert response.status_code == 400
         data = response.get_json()
-        assert data["error"].startswith("Missing required field: password")
+        assert data["error"] == "password: Field required"
 
     def test_logout_clears_jwt_cookie(self, test_client):
         """Logout clears the JWT cookie"""
@@ -222,7 +222,7 @@ class TestAuthAPI:
 
         assert response.status_code == 200
         data = response.get_json()
-        assert data["logout"] is True
+        assert data == {"message": "Logged out"}
 
         # Check that JWT cookies are unset
         set_cookie_header = response.headers.get("Set-Cookie", "")
@@ -254,7 +254,7 @@ class TestAuthAPI:
         response = test_client.get("/api/auth/me")
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
         assert data["email"] == "neerajjsamtani@gmail.com"
         assert data["first_name"] == "Neeraj"
         assert data["last_name"] == "Samtani"

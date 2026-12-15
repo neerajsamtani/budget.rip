@@ -81,7 +81,7 @@ class TestVenmoAPI:
             )
 
             assert response.status_code == 200
-            assert response.get_json() == "Refreshed Venmo Connection"
+            assert response.get_json() == {"message": "Refreshed Venmo Connection"}
             mock_refresh.assert_called_once()
 
     def test_refresh_venmo_requires_authentication(self, test_client):

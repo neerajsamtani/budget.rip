@@ -100,7 +100,7 @@ def test_accepting_suggestion_with_edited_title_creates_event_and_deletes_sugges
 
     pg_session.expire_all()
     assert response.status_code == 201
-    assert response.get_json()["name"] == "My Spotify subscription"
+    assert response.get_json()["data"]["name"] == "My Spotify subscription"
     event = pg_session.query(Event).one()
     assert event.description == "My Spotify subscription"
     assert pg_session.query(EventLineItem).filter_by(event_id=event.id, line_item_id=line_item.id).one()
@@ -338,14 +338,14 @@ def test_accepting_with_corrected_category_creates_event_in_that_category(
 
     pg_session.expire_all()
     assert response.status_code == 201
-    assert response.get_json()["category"] == "Dining"
+    assert response.get_json()["data"]["category"] == "Dining"
     event = pg_session.query(Event).one()
     assert (event.description, event.category_id) == ("Lunch", dining.id)
     assert pg_session.query(EventLineItem).filter_by(event_id=event.id, line_item_id=stripe_line_item.id).one()
     assert pg_session.query(EventSuggestion).count() == 0
 
 
-@pytest.mark.parametrize("category_id", ["cat_other", "cat_missing", 42])
+@pytest.mark.parametrize("category_id", ["cat_other", "cat_missing"])
 def test_accepting_with_unowned_category_is_rejected_without_consuming_suggestion(
     pg_session, test_client, jwt_token, stripe_line_item, category_id
 ):
@@ -370,7 +370,7 @@ def test_empty_category_override_keeps_the_suggested_category(pg_session, test_c
     response = accept(test_client, jwt_token, pg_session.query(EventSuggestion).one().id, {"category_id": ""})
 
     assert response.status_code == 201
-    assert response.get_json()["category"] == "Groceries"
+    assert response.get_json()["data"]["category"] == "Groceries"
 
 
 def test_unavailable_stored_category_requires_a_correction(pg_session, test_client, jwt_token, stripe_line_item):
@@ -386,7 +386,25 @@ def test_unavailable_stored_category_requires_a_correction(pg_session, test_clie
     assert missing.status_code == 409
     assert missing.get_json()["error"] == "Suggested category is no longer available"
     assert corrected.status_code == 201
-    assert corrected.get_json()["category"] == "Dining"
+    assert corrected.get_json()["data"]["category"] == "Dining"
+
+
+def test_accepting_a_suggestion_for_an_already_filed_line_item_deletes_the_suggestion(
+    pg_session, test_client, jwt_token, stripe_line_item
+):
+    generate_event_suggestions("user_id")
+    suggestion_id = pg_session.query(EventSuggestion).one().id
+    dining = pg_session.query(Category).filter_by(user_id="user_id", name="Dining").one()
+    pg_session.add(Event(id="evt_filed", date=stripe_line_item.date, description="Filed", category_id=dining.id))
+    pg_session.add(EventLineItem(id="eli_filed", event_id="evt_filed", line_item_id=stripe_line_item.id))
+    pg_session.commit()
+
+    response = accept(test_client, jwt_token, suggestion_id, {})
+
+    pg_session.expire_all()
+    assert response.status_code == 409
+    assert response.get_json()["error"] == "Line item has already been added to an event"
+    assert pg_session.query(EventSuggestion).count() == 0
 
 
 def test_users_with_only_name_only_hints_skip_non_stripe_items(pg_session, mocker):

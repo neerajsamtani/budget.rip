@@ -151,7 +151,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     const otherCategories = categories.filter(option => !quickCategories.includes(option));
     const otherSelected = otherCategories.some(option => option.id === categoryId);
 
-    const merchant = lineItem.source === "stripe_api" ? lineItem.responsible_party : "";
+    const merchant = lineItem.source === "stripe_api" ? lineItem.responsible_party ?? "" : "";
     const canMakeRule = !!merchant && suggestion?.source !== "event_hint";
     const isPending = createEvent.isPending || acceptSuggestion.isPending;
 
@@ -173,7 +173,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                     date: dateOverride || undefined,
                     is_duplicate_transaction: isDuplicate && linked.length > 0,
                     tags: tags.map(tag => tag.text),
-                }) as { id: string };
+                });
             if (makeRule) {
                 await createHint.mutateAsync({
                     name: merchant,

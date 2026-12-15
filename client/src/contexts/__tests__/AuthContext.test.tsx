@@ -85,7 +85,7 @@ describe('AuthContext', () => {
                 first_name: 'Test',
                 last_name: 'User',
             };
-            mockAxiosInstance.get.mockResolvedValue({ data: mockUser });
+            mockAxiosInstance.get.mockResolvedValue({ data: { data: mockUser } });
 
             await act(async () => {
                 render(
@@ -107,7 +107,7 @@ describe('AuthContext', () => {
             // Initially not authenticated
             mockAxiosInstance.get.mockRejectedValue({ response: { status: 401 } });
             // Login succeeds
-            mockAxiosInstance.post.mockResolvedValue({ data: { login: true } });
+            mockAxiosInstance.post.mockResolvedValue({ data: { message: 'Logged in' } });
 
             await act(async () => {
                 render(
@@ -139,15 +139,15 @@ describe('AuthContext', () => {
         it('logout API is called', async () => {
             // Initially authenticated
             mockAxiosInstance.get.mockResolvedValue({
-                data: {
+                data: { data: {
                     id: 'user_123',
                     email: 'test@example.com',
                     first_name: 'Test',
                     last_name: 'User',
-                },
+                } },
             });
             // Logout succeeds
-            mockAxiosInstance.post.mockResolvedValue({ data: { logout: true } });
+            mockAxiosInstance.post.mockResolvedValue({ data: { message: 'Logged out' } });
 
             await act(async () => {
                 render(

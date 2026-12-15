@@ -49,7 +49,7 @@ describe('useAuth hooks', () => {
                 first_name: 'Test',
                 last_name: 'User',
             };
-            mockGet.mockResolvedValue({ data: mockUser });
+            mockGet.mockResolvedValue({ data: { data: mockUser } });
 
             const { result } = renderHook(() => useCurrentUser(), {
                 wrapper: createWrapper(),

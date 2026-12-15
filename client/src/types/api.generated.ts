@@ -27,8 +27,352 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": unknown;
+                        "application/json": components["schemas"]["MessageResponse"];
                     };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get All Tags Api */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TagListResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get events between two times, optionally paged. */
+        get: {
+            parameters: {
+                query?: {
+                    start_time?: number;
+                    end_time?: number;
+                    limit?: number | null;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventListResponse"];
+                    };
+                };
+                /** @description Validation error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create an event from line items. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EventCreateIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventSingleResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns the current authenticated user's information. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login User Api */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["LoginIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/line_items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get line items, newest first, optionally filtered and paged. */
+        get: {
+            parameters: {
+                query?: {
+                    only_line_items_to_review?: boolean;
+                    payment_method?: string | null;
+                    search?: string | null;
+                    start_date?: string | null;
+                    end_date?: string | null;
+                    limit?: number | null;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LineItemPageResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -134,7 +478,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/refresh/all": {
+    "/api/auth/signup": {
         parameters: {
             query?: never;
             header?: never;
@@ -143,7 +487,70 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refresh All Api */
+        /** Signup User Api */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SignupIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Not in the private beta */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout Api */
         post: {
             parameters: {
                 query?: never;
@@ -159,8 +566,302 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": unknown;
+                        "application/json": components["schemas"]["MessageResponse"];
                     };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/event-hints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get all event hints for the current user, ordered by display_order. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventHintListResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a new event hint, placed after the user's existing hints. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EventHintCreateIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventHintSingleResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/refresh/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync every source, then return the Inbox. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LineItemListResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/refresh/venmo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Refresh Venmo Api */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/refresh/stripe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Refresh Stripe Api */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/create_accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Accounts Api */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["BankAccountsIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BankAccountListResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -191,7 +892,11 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RefreshAccountIn"];
+                };
+            };
             responses: {
                 /** @description Successful response */
                 200: {
@@ -199,8 +904,33 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": unknown;
+                        "application/json": components["schemas"]["MessageResponse"];
                     };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -217,10 +947,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get all payment methods.
-         * @description Returns full payment method objects including id, name, type, and is_active.
-         */
+        /** Get all payment methods. */
         get: {
             parameters: {
                 query?: never;
@@ -236,7 +963,222 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": unknown;
+                        "application/json": components["schemas"]["PaymentMethodListResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an event. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    event_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventSingleResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        /** Update an event; omitted fields keep their current values. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    event_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EventUpdateIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventSingleResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete an event, returning its line items to the Inbox. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    event_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monthly_breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Monthly Breakdown For Plotly Graph */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MonthlyBreakdownResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
                     };
                 };
             };
@@ -272,7 +1214,16 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": unknown;
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
                     };
                 };
             };
@@ -330,6 +1281,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/create-fc-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Fc Session Api */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/refresh/scheduled": {
         parameters: {
             query?: never;
@@ -353,8 +1349,15 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": unknown;
+                        "application/json": components["schemas"]["MessageResponse"];
                     };
+                };
+                /** @description Missing or wrong X-Refresh-Secret */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -424,6 +1427,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manual_transaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a manual transaction against any payment method. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ManualTransactionCreateIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ManualTransactionCreateResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connected_accounts": {
         parameters: {
             query?: never;
@@ -447,7 +1515,16 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": unknown;
+                        "application/json": components["schemas"]["ConnectedAccountListResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
                     };
                 };
             };
@@ -455,6 +1532,462 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/event-hints/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set each hint's display_order to its position in hint_ids. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EventHintReorderIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscribe_to_account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subscribe To Account Api */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SubscribeIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubscribeResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/event-hints/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest a name and category for an event made of these line items, or null if nothing matches. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EventHintEvaluateIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventHintSuggestionResponse"];
+                    };
+                };
+                /** @description Validation error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/event-hints/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate a CEL expression without saving. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CelValidateIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CelValidationResponse"];
+                    };
+                };
+                /** @description Validation error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts_and_balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get bank accounts with their latest balances.
+         * @description Balances are pre-fetched and stored on account records via refresh_account_balances()
+         *     to avoid N+1 query problem (previously made one Stripe API call per account).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountBalancesResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/event-hints/{hint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a single event hint by ID. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    hint_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventHintSingleResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        /** Update an existing event hint. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    hint_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EventHintUpdateIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventHintSingleResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete an event hint. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    hint_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -669,10 +2202,830 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/line_items/{line_item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a line item. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    line_item_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LineItemSingleResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        /**
+         * Update a manual line item.
+         * @description Synced API-backed line items are intentionally read-only so refreshes from
+         *     the source system remain the authority for their normalized fields.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    line_item_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["LineItemUpdateIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LineItemSingleResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/get_accounts/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Accounts Api */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    session_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BankAccountListResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relink_account/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Relink Account Api */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    account_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RelinkResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/refresh_account/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Refresh Account Api */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    account_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/refresh_transactions/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Refresh Transactions Api */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    account_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manual_transaction/{transaction_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a manual transaction and its associated line items.
+         * @description Only transactions with source='manual' can be deleted.
+         *     API-synced transactions cannot be deleted through this endpoint.
+         *
+         *     Returns:
+         *     204 on successful deletion
+         *     400 if transaction's line item is assigned to an event
+         *     404 if transaction not found
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    transaction_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_id}/line_items_for_event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the line items in an event. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    event_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LineItemListResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/event-suggestions/{suggestion_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the suggested event, optionally overriding its title and category. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    suggestion_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EventSuggestionAcceptIn"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventSingleResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/event-suggestions/{suggestion_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Permanently suppress a suggestion for this user and line item. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    suggestion_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** MessageResponse */
+        MessageResponse: {
+            /** Message */
+            message: string;
+        };
+        /** TagOut */
+        "TagListResponse.TagOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TagListResponse */
+        TagListResponse: {
+            /** Data */
+            data: components["schemas"]["TagListResponse.TagOut"][];
+        };
+        HTTPError: {
+            detail?: Record<string, never>;
+            message?: string;
+        };
+        /** EventOut */
+        "EventListResponse.EventOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Category */
+            category: string;
+            /** Amount */
+            amount: number;
+            /** Date */
+            date: number;
+            /** Line Items */
+            line_items: string[];
+            /** Tags */
+            tags: string[];
+            /** Is Duplicate Transaction */
+            is_duplicate_transaction: boolean;
+        };
+        /** EventListResponse */
+        EventListResponse: {
+            /** Data */
+            data: components["schemas"]["EventListResponse.EventOut"][];
+            /** Total */
+            total: number;
+        };
+        ValidationError: {
+            detail?: {
+                "<location>"?: {
+                    "<field_name>"?: string[];
+                };
+            };
+            message?: string;
+        };
+        /** EventOut */
+        "EventSingleResponse.EventOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Category */
+            category: string;
+            /** Amount */
+            amount: number;
+            /** Date */
+            date: number;
+            /** Line Items */
+            line_items: string[];
+            /** Tags */
+            tags: string[];
+            /** Is Duplicate Transaction */
+            is_duplicate_transaction: boolean;
+        };
+        /** EventSingleResponse */
+        EventSingleResponse: {
+            data: components["schemas"]["EventSingleResponse.EventOut"];
+        };
+        /** EventCreateIn */
+        EventCreateIn: {
+            /** Name */
+            name: string;
+            /** Category */
+            category: string;
+            /** Line Items */
+            line_items: string[];
+            /**
+             * Date
+             * @default null
+             */
+            date?: string | null;
+            /**
+             * Is Duplicate Transaction
+             * @default false
+             */
+            is_duplicate_transaction?: boolean;
+            /**
+             * Tags
+             * @default []
+             */
+            tags?: string[];
+        };
+        /** UserOut */
+        "UserResponse.UserOut": {
+            /** Id */
+            id: string;
+            /** Email */
+            email: string;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string;
+        };
+        /** UserResponse */
+        UserResponse: {
+            data: components["schemas"]["UserResponse.UserOut"];
+        };
+        /** LoginIn */
+        LoginIn: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** EventSuggestionOut */
+        "LineItemPageResponse.EventSuggestionOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Category Id */
+            category_id: string | null;
+            /** Category */
+            category: string | null;
+            /** Matched Hint Name */
+            matched_hint_name: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "event_hint" | "stripe_personal_finance";
+            source_metadata: components["schemas"]["LineItemPageResponse.SuggestionMetadata"] | null;
+        };
+        /** LineItemOut */
+        "LineItemPageResponse.LineItemOut": {
+            /** Id */
+            id: string;
+            /** Transaction Id */
+            transaction_id: string;
+            /** Source */
+            source: string;
+            /** Source Label */
+            source_label: string;
+            /** Date */
+            date: number;
+            /** Payment Method Id */
+            payment_method_id: string;
+            /** Payment Method */
+            payment_method: string;
+            /** Description */
+            description: string;
+            /** Amount */
+            amount: number;
+            /** Responsible Party */
+            responsible_party: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Is Manual */
+            is_manual: boolean;
+            /**
+             * Event Id
+             * @default null
+             */
+            event_id?: string | null;
+            /** @default null */
+            event_suggestion?: components["schemas"]["LineItemPageResponse.EventSuggestionOut"] | null;
+        };
+        /** StripeCategoryLabel */
+        "LineItemPageResponse.StripeCategoryLabel": {
+            /** Primary Label */
+            primary_label: string;
+            /** Detailed Label */
+            detailed_label: string | null;
+        };
+        /**
+         * SuggestionMetadata
+         * @description Why a suggestion was made. Empty for a rule match; Stripe's labels for a Stripe category.
+         */
+        "LineItemPageResponse.SuggestionMetadata": {
+            /** Mapping Version */
+            mapping_version?: number;
+            /** Primary Label */
+            primary_label?: string;
+            /** Detailed Label */
+            detailed_label?: string | null;
+            /** Confidence Level */
+            confidence_level?: string;
+            /** Selected Count */
+            selected_count?: number;
+            /** Labels */
+            labels?: components["schemas"]["LineItemPageResponse.StripeCategoryLabel"][];
+            /** Name Hint Id */
+            name_hint_id?: string;
+            /** Name Hint Name */
+            name_hint_name?: string;
+        };
+        /** LineItemPageResponse */
+        LineItemPageResponse: {
+            /** Data */
+            data: components["schemas"]["LineItemPageResponse.LineItemOut"][];
+            /** Total */
+            total: number;
+        };
         /** CategoryOut */
         "CategoryListResponse.CategoryOut": {
             /** Id */
@@ -685,10 +3038,6 @@ export interface components {
             /** Data */
             data: components["schemas"]["CategoryListResponse.CategoryOut"][];
         };
-        HTTPError: {
-            detail?: Record<string, never>;
-            message?: string;
-        };
         /** CategoryOut */
         "CategorySingleResponse.CategoryOut": {
             /** Id */
@@ -700,18 +3049,297 @@ export interface components {
         CategorySingleResponse: {
             data: components["schemas"]["CategorySingleResponse.CategoryOut"];
         };
-        ValidationError: {
-            detail?: {
-                "<location>"?: {
-                    "<field_name>"?: string[];
-                };
-            };
-            message?: string;
-        };
         /** CategoryCreateIn */
         CategoryCreateIn: {
             /** Name */
             name: string;
+        };
+        /** SignupIn */
+        SignupIn: {
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string;
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** EventHintOut */
+        "EventHintListResponse.EventHintOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Cel Expression */
+            cel_expression: string;
+            /** Prefill Name */
+            prefill_name: string;
+            /** Prefill Category */
+            prefill_category: string | null;
+            /** Prefill Category Id */
+            prefill_category_id: string | null;
+            /** Display Order */
+            display_order: number;
+            /** Is Active */
+            is_active: boolean;
+        };
+        /** EventHintListResponse */
+        EventHintListResponse: {
+            /** Data */
+            data: components["schemas"]["EventHintListResponse.EventHintOut"][];
+        };
+        /** EventHintOut */
+        "EventHintSingleResponse.EventHintOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Cel Expression */
+            cel_expression: string;
+            /** Prefill Name */
+            prefill_name: string;
+            /** Prefill Category */
+            prefill_category: string | null;
+            /** Prefill Category Id */
+            prefill_category_id: string | null;
+            /** Display Order */
+            display_order: number;
+            /** Is Active */
+            is_active: boolean;
+        };
+        /** EventHintSingleResponse */
+        EventHintSingleResponse: {
+            data: components["schemas"]["EventHintSingleResponse.EventHintOut"];
+        };
+        /** EventHintCreateIn */
+        EventHintCreateIn: {
+            /** Name */
+            name: string;
+            /** Cel Expression */
+            cel_expression: string;
+            /** Prefill Name */
+            prefill_name: string;
+            /**
+             * Prefill Category Id
+             * @default null
+             */
+            prefill_category_id?: string | null;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active?: boolean;
+        };
+        /** EventSuggestionOut */
+        "LineItemListResponse.EventSuggestionOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Category Id */
+            category_id: string | null;
+            /** Category */
+            category: string | null;
+            /** Matched Hint Name */
+            matched_hint_name: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "event_hint" | "stripe_personal_finance";
+            source_metadata: components["schemas"]["LineItemListResponse.SuggestionMetadata"] | null;
+        };
+        /** LineItemOut */
+        "LineItemListResponse.LineItemOut": {
+            /** Id */
+            id: string;
+            /** Transaction Id */
+            transaction_id: string;
+            /** Source */
+            source: string;
+            /** Source Label */
+            source_label: string;
+            /** Date */
+            date: number;
+            /** Payment Method Id */
+            payment_method_id: string;
+            /** Payment Method */
+            payment_method: string;
+            /** Description */
+            description: string;
+            /** Amount */
+            amount: number;
+            /** Responsible Party */
+            responsible_party: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Is Manual */
+            is_manual: boolean;
+            /**
+             * Event Id
+             * @default null
+             */
+            event_id?: string | null;
+            /** @default null */
+            event_suggestion?: components["schemas"]["LineItemListResponse.EventSuggestionOut"] | null;
+        };
+        /** StripeCategoryLabel */
+        "LineItemListResponse.StripeCategoryLabel": {
+            /** Primary Label */
+            primary_label: string;
+            /** Detailed Label */
+            detailed_label: string | null;
+        };
+        /**
+         * SuggestionMetadata
+         * @description Why a suggestion was made. Empty for a rule match; Stripe's labels for a Stripe category.
+         */
+        "LineItemListResponse.SuggestionMetadata": {
+            /** Mapping Version */
+            mapping_version?: number;
+            /** Primary Label */
+            primary_label?: string;
+            /** Detailed Label */
+            detailed_label?: string | null;
+            /** Confidence Level */
+            confidence_level?: string;
+            /** Selected Count */
+            selected_count?: number;
+            /** Labels */
+            labels?: components["schemas"]["LineItemListResponse.StripeCategoryLabel"][];
+            /** Name Hint Id */
+            name_hint_id?: string;
+            /** Name Hint Name */
+            name_hint_name?: string;
+        };
+        /** LineItemListResponse */
+        LineItemListResponse: {
+            /** Data */
+            data: components["schemas"]["LineItemListResponse.LineItemOut"][];
+        };
+        /** BankAccountOut */
+        "BankAccountListResponse.BankAccountOut": {
+            /** Id */
+            id: string;
+            /** Institution Name */
+            institution_name: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Last4 */
+            last4: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Can Relink
+             * @default null
+             */
+            can_relink?: boolean | null;
+        };
+        /** BankAccountListResponse */
+        BankAccountListResponse: {
+            /** Data */
+            data: components["schemas"]["BankAccountListResponse.BankAccountOut"][];
+        };
+        /**
+         * BankAccountIn
+         * @description A Stripe Financial Connections account, as Stripe.js returns it; other fields are ignored.
+         */
+        "BankAccountsIn.BankAccountIn": {
+            /** Id */
+            id: string;
+            /** Institution Name */
+            institution_name: string;
+            /**
+             * Display Name
+             * @default null
+             */
+            display_name?: string | null;
+            /**
+             * Last4
+             * @default null
+             */
+            last4?: string | null;
+            /**
+             * Status
+             * @default active
+             */
+            status?: string;
+        };
+        /** BankAccountsIn */
+        BankAccountsIn: components["schemas"]["BankAccountsIn.BankAccountIn"][];
+        /** RefreshAccountIn */
+        RefreshAccountIn: {
+            /** Account Id */
+            account_id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "stripe" | "venmo" | "splitwise";
+        };
+        /** PaymentMethodOut */
+        "PaymentMethodListResponse.PaymentMethodOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /** Is Active */
+            is_active: boolean;
+        };
+        /** PaymentMethodListResponse */
+        PaymentMethodListResponse: {
+            /** Data */
+            data: components["schemas"]["PaymentMethodListResponse.PaymentMethodOut"][];
+        };
+        /**
+         * EventUpdateIn
+         * @description Omitted fields keep their current values, except date, which defaults to the earliest line item's.
+         */
+        EventUpdateIn: {
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Category
+             * @default null
+             */
+            category?: string | null;
+            /** Line Items */
+            line_items: string[];
+            /**
+             * Date
+             * @default null
+             */
+            date?: string | null;
+            /**
+             * Is Duplicate Transaction
+             * @default null
+             */
+            is_duplicate_transaction?: boolean | null;
+            /**
+             * Tags
+             * @default null
+             */
+            tags?: string[] | null;
+        };
+        /** MonthlyAmount */
+        "MonthlyBreakdownResponse.MonthlyAmount": {
+            /** Date */
+            date: string;
+            /** Amount */
+            amount: number;
+        };
+        /** MonthlyBreakdownResponse */
+        MonthlyBreakdownResponse: {
+            /** Data */
+            data: {
+                [key: string]: components["schemas"]["MonthlyBreakdownResponse.MonthlyAmount"][];
+            };
         };
         /** SplitwiseFriendOut */
         "SplitwiseFriendListResponse.SplitwiseFriendOut": {
@@ -721,24 +3349,33 @@ export interface components {
              * First Name
              * @default null
              */
-            first_name: string | null;
+            first_name?: string | null;
             /**
              * Last Name
              * @default null
              */
-            last_name: string | null;
+            last_name?: string | null;
             /** Name */
             name: string;
             /**
              * Email
              * @default null
              */
-            email: string | null;
+            email?: string | null;
         };
         /** SplitwiseFriendListResponse */
         SplitwiseFriendListResponse: {
             /** Data */
             data: components["schemas"]["SplitwiseFriendListResponse.SplitwiseFriendOut"][];
+        };
+        /** SessionOut */
+        "SessionResponse.SessionOut": {
+            /** Client Secret */
+            client_secret: string;
+        };
+        /** SessionResponse */
+        SessionResponse: {
+            data: components["schemas"]["SessionResponse.SessionOut"];
         };
         /** SplitwiseExpenseOut */
         "SplitwiseExpenseCreateResponse.SplitwiseExpenseOut": {
@@ -746,17 +3383,17 @@ export interface components {
              * Id
              * @default null
              */
-            id: number | null;
+            id?: number | null;
             /**
              * Description
              * @default null
              */
-            description: string | null;
+            description?: string | null;
             /**
              * Line Item Id
              * @default null
              */
-            line_item_id: string | null;
+            line_item_id?: string | null;
         };
         /** SplitwiseExpenseCreateResponse */
         SplitwiseExpenseCreateResponse: {
@@ -777,24 +3414,246 @@ export interface components {
              * @default equal
              * @enum {string}
              */
-            split_method: "equal" | "custom";
+            split_method?: "equal" | "custom";
             /**
              * Owed Shares
              * @default null
              */
-            owed_shares: {
+            owed_shares?: {
                 [key: string]: number | string;
             } | null;
             /**
              * Date
              * @default null
              */
-            date: string | null;
+            date?: string | null;
             /**
              * Currency Code
              * @default USD
              */
-            currency_code: string;
+            currency_code?: string;
+        };
+        /** ManualTransactionOut */
+        "ManualTransactionCreateResponse.ManualTransactionOut": {
+            /** Transaction Id */
+            transaction_id: string;
+        };
+        /** ManualTransactionCreateResponse */
+        ManualTransactionCreateResponse: {
+            /** Message */
+            message: string;
+            data: components["schemas"]["ManualTransactionCreateResponse.ManualTransactionOut"];
+        };
+        /** ManualTransactionCreateIn */
+        ManualTransactionCreateIn: {
+            /** Date */
+            date: string;
+            /** Person */
+            person: string;
+            /** Description */
+            description: string;
+            /** Amount */
+            amount: number | string;
+            /** Payment Method Id */
+            payment_method_id: string;
+        };
+        /** BankAccountOut */
+        "ConnectedAccountListResponse.BankAccountOut": {
+            /** Id */
+            id: string;
+            /** Institution Name */
+            institution_name: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Last4 */
+            last4: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Can Relink
+             * @default null
+             */
+            can_relink?: boolean | null;
+        };
+        /**
+         * ConnectedAccountOut
+         * @description One source's accounts.
+         */
+        "ConnectedAccountListResponse.ConnectedAccountOut": {
+            /** Venmo */
+            venmo?: string[];
+            /** Splitwise */
+            splitwise?: string[];
+            /** Stripe */
+            stripe?: components["schemas"]["ConnectedAccountListResponse.BankAccountOut"][];
+        };
+        /** ConnectedAccountListResponse */
+        ConnectedAccountListResponse: {
+            /** Data */
+            data: components["schemas"]["ConnectedAccountListResponse.ConnectedAccountOut"][];
+        };
+        /** EventHintReorderIn */
+        EventHintReorderIn: {
+            /** Hint Ids */
+            hint_ids: string[];
+        };
+        /** SubscribeOut */
+        "SubscribeResponse.SubscribeOut": {
+            /** Transaction Refresh Status */
+            transaction_refresh_status: string;
+        };
+        /** SubscribeResponse */
+        SubscribeResponse: {
+            data: components["schemas"]["SubscribeResponse.SubscribeOut"];
+        };
+        /** SubscribeIn */
+        SubscribeIn: {
+            /** Account Id */
+            account_id: string;
+        };
+        /** EventHintSuggestionOut */
+        "EventHintSuggestionResponse.EventHintSuggestionOut": {
+            /** Name */
+            name: string;
+            /** Category */
+            category: string | null;
+            /**
+             * Category Id
+             * @default null
+             */
+            category_id?: string | null;
+            /** Matched Hint Id */
+            matched_hint_id: string | null;
+            /** Matched Hint Name */
+            matched_hint_name: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "event_hint" | "stripe_personal_finance";
+            source_metadata: components["schemas"]["EventHintSuggestionResponse.SuggestionMetadata"];
+        };
+        /** EventHintSuggestionResult */
+        "EventHintSuggestionResponse.EventHintSuggestionResult": {
+            suggestion: components["schemas"]["EventHintSuggestionResponse.EventHintSuggestionOut"] | null;
+        };
+        /** StripeCategoryLabel */
+        "EventHintSuggestionResponse.StripeCategoryLabel": {
+            /** Primary Label */
+            primary_label: string;
+            /** Detailed Label */
+            detailed_label: string | null;
+        };
+        /**
+         * SuggestionMetadata
+         * @description Why a suggestion was made. Empty for a rule match; Stripe's labels for a Stripe category.
+         */
+        "EventHintSuggestionResponse.SuggestionMetadata": {
+            /** Mapping Version */
+            mapping_version?: number;
+            /** Primary Label */
+            primary_label?: string;
+            /** Detailed Label */
+            detailed_label?: string | null;
+            /** Confidence Level */
+            confidence_level?: string;
+            /** Selected Count */
+            selected_count?: number;
+            /** Labels */
+            labels?: components["schemas"]["EventHintSuggestionResponse.StripeCategoryLabel"][];
+            /** Name Hint Id */
+            name_hint_id?: string;
+            /** Name Hint Name */
+            name_hint_name?: string;
+        };
+        /** EventHintSuggestionResponse */
+        EventHintSuggestionResponse: {
+            data: components["schemas"]["EventHintSuggestionResponse.EventHintSuggestionResult"];
+        };
+        /** EventHintEvaluateIn */
+        EventHintEvaluateIn: {
+            /**
+             * Line Item Ids
+             * @default []
+             */
+            line_item_ids?: string[];
+        };
+        /** CelValidationResult */
+        "CelValidationResponse.CelValidationResult": {
+            /** Is Valid */
+            is_valid: boolean;
+            /**
+             * Error
+             * @default null
+             */
+            error?: string | null;
+        };
+        /** CelValidationResponse */
+        CelValidationResponse: {
+            data: components["schemas"]["CelValidationResponse.CelValidationResult"];
+        };
+        /** CelValidateIn */
+        CelValidateIn: {
+            /**
+             * Cel Expression
+             * @default
+             */
+            cel_expression?: string;
+        };
+        /** AccountBalanceOut */
+        "AccountBalancesResponse.AccountBalanceOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Balance */
+            balance: number | null;
+            /** Currency */
+            currency: string | null;
+            /** As Of */
+            as_of: number | null;
+            /** Status */
+            status: string;
+            /** Can Relink */
+            can_relink: boolean;
+        };
+        /** AccountBalancesResponse */
+        AccountBalancesResponse: {
+            /** Data */
+            data: {
+                [key: string]: components["schemas"]["AccountBalancesResponse.AccountBalanceOut"];
+            };
+        };
+        /**
+         * EventHintUpdateIn
+         * @description Only the fields sent are changed; a null prefill_category_id clears the category.
+         */
+        EventHintUpdateIn: {
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Cel Expression
+             * @default null
+             */
+            cel_expression?: string | null;
+            /**
+             * Prefill Name
+             * @default null
+             */
+            prefill_name?: string | null;
+            /**
+             * Prefill Category Id
+             * @default null
+             */
+            prefill_category_id?: string | null;
+            /**
+             * Is Active
+             * @default null
+             */
+            is_active?: boolean | null;
         };
         /** SplitwiseCurrentUserOut */
         "SplitwiseCurrentUserResponse.SplitwiseCurrentUserOut": {
@@ -811,7 +3670,141 @@ export interface components {
              * Name
              * @default null
              */
-            name: string | null;
+            name?: string | null;
+        };
+        /** EventSuggestionOut */
+        "LineItemSingleResponse.EventSuggestionOut": {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Category Id */
+            category_id: string | null;
+            /** Category */
+            category: string | null;
+            /** Matched Hint Name */
+            matched_hint_name: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "event_hint" | "stripe_personal_finance";
+            source_metadata: components["schemas"]["LineItemSingleResponse.SuggestionMetadata"] | null;
+        };
+        /** LineItemOut */
+        "LineItemSingleResponse.LineItemOut": {
+            /** Id */
+            id: string;
+            /** Transaction Id */
+            transaction_id: string;
+            /** Source */
+            source: string;
+            /** Source Label */
+            source_label: string;
+            /** Date */
+            date: number;
+            /** Payment Method Id */
+            payment_method_id: string;
+            /** Payment Method */
+            payment_method: string;
+            /** Description */
+            description: string;
+            /** Amount */
+            amount: number;
+            /** Responsible Party */
+            responsible_party: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Is Manual */
+            is_manual: boolean;
+            /**
+             * Event Id
+             * @default null
+             */
+            event_id?: string | null;
+            /** @default null */
+            event_suggestion?: components["schemas"]["LineItemSingleResponse.EventSuggestionOut"] | null;
+        };
+        /** StripeCategoryLabel */
+        "LineItemSingleResponse.StripeCategoryLabel": {
+            /** Primary Label */
+            primary_label: string;
+            /** Detailed Label */
+            detailed_label: string | null;
+        };
+        /**
+         * SuggestionMetadata
+         * @description Why a suggestion was made. Empty for a rule match; Stripe's labels for a Stripe category.
+         */
+        "LineItemSingleResponse.SuggestionMetadata": {
+            /** Mapping Version */
+            mapping_version?: number;
+            /** Primary Label */
+            primary_label?: string;
+            /** Detailed Label */
+            detailed_label?: string | null;
+            /** Confidence Level */
+            confidence_level?: string;
+            /** Selected Count */
+            selected_count?: number;
+            /** Labels */
+            labels?: components["schemas"]["LineItemSingleResponse.StripeCategoryLabel"][];
+            /** Name Hint Id */
+            name_hint_id?: string;
+            /** Name Hint Name */
+            name_hint_name?: string;
+        };
+        /** LineItemSingleResponse */
+        LineItemSingleResponse: {
+            data: components["schemas"]["LineItemSingleResponse.LineItemOut"];
+        };
+        /** LineItemUpdateIn */
+        LineItemUpdateIn: {
+            /** Date */
+            date: string;
+            /** Responsible Party */
+            responsible_party: string | null;
+            /** Description */
+            description: string;
+            /** Amount */
+            amount: number | string;
+            /** Payment Method Id */
+            payment_method_id: string;
+            /**
+             * Notes
+             * @default null
+             */
+            notes?: string | null;
+        };
+        /** RelinkOut */
+        "RelinkResponse.RelinkOut": {
+            /** Relink Required */
+            relink_required: boolean;
+            /**
+             * Client Secret
+             * @default null
+             */
+            client_secret?: string | null;
+        };
+        /** RelinkResponse */
+        RelinkResponse: {
+            data: components["schemas"]["RelinkResponse.RelinkOut"];
+        };
+        /**
+         * EventSuggestionAcceptIn
+         * @description Overrides for the suggested title and category.
+         */
+        EventSuggestionAcceptIn: {
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Category Id
+             * @default null
+             */
+            category_id?: string | null;
         };
     };
     responses: never;

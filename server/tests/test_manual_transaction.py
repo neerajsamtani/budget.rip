@@ -28,7 +28,7 @@ def test_manual_transaction_is_stored_in_database(test_client, jwt_token, flask_
     assert response.status_code == 201
     response_data = response.get_json()
     assert response_data["message"] == "Created Manual Transaction"
-    assert "transaction_id" in response_data
+    assert response_data["data"]["transaction_id"].startswith("txn_")
 
     # Verify transaction was stored
     with flask_app.app_context():
@@ -140,7 +140,7 @@ def test_manual_transaction_requires_payment_method_id(test_client, jwt_token):
     )
 
     assert response.status_code == 400
-    assert "payment_method_id" in response.get_json()["error"]
+    assert response.get_json()["error"] == "payment_method_id: Field required"
 
 
 def test_manual_transaction_fails_with_invalid_payment_method(test_client, jwt_token):
@@ -160,7 +160,7 @@ def test_manual_transaction_fails_with_invalid_payment_method(test_client, jwt_t
     )
 
     assert response.status_code == 400
-    assert "not found" in response.get_json()["error"]
+    assert response.get_json()["error"] == "Payment method not found: pm_nonexistent"
 
 
 def test_delete_manual_transaction(test_client, jwt_token, flask_app):
@@ -181,7 +181,7 @@ def test_delete_manual_transaction(test_client, jwt_token, flask_app):
     )
 
     assert create_response.status_code == 201
-    transaction_id = create_response.get_json()["transaction_id"]
+    transaction_id = create_response.get_json()["data"]["transaction_id"]
 
     # Verify it exists
     with flask_app.app_context():
@@ -231,7 +231,7 @@ def test_cannot_delete_transaction_assigned_to_event(test_client, jwt_token, fla
         headers={"Authorization": "Bearer " + jwt_token},
     )
     assert create_response.status_code == 201
-    transaction_id = create_response.get_json()["transaction_id"]
+    transaction_id = create_response.get_json()["data"]["transaction_id"]
 
     # Get the line item ID
     with flask_app.app_context():

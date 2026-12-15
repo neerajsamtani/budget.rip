@@ -116,7 +116,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         # Verify structure
         assert isinstance(data, dict)
@@ -186,7 +186,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
         assert data == {}  # Empty response when no data
 
     def test_missing_months_are_filled_with_zeros(
@@ -206,7 +206,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         # Verify Dining category has all months in the range filled
         dining_data = data["Dining"]
@@ -270,7 +270,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         # Verify Dining category has data for Jan and Feb, and zeros for Mar and Apr
         dining_data = data["Dining"]
@@ -343,7 +343,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         # Verify Food category data is sorted by date
         dining_data = data["Dining"]
@@ -396,7 +396,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         # Verify Dining category is aggregated
         dining_data = data["Dining"]
@@ -442,7 +442,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         # Verify Rent category is aggregated correctly
         rent_data = data["Rent"]
@@ -482,7 +482,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         # Verify Food category is aggregated correctly with decimals
         dining_data = data["Dining"]
@@ -522,7 +522,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         # Verify only Dining category exists
         assert len(data) == 1
@@ -581,7 +581,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         shopping_data = data["Shopping"]
         jan_shopping = next(item for item in shopping_data if item["date"] == "1-2023")
@@ -611,7 +611,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
         jan_dining = next(item for item in data["Dining"] if item["date"] == "1-2023")
         assert round(jan_dining["amount"], 2) == 0.30
 
@@ -630,7 +630,7 @@ class TestMonthlyBreakdownAPI:
         )
 
         assert response.status_code == 200
-        data = response.get_json()
+        data = response.get_json()["data"]
 
         # Verify response structure
         assert isinstance(data, dict)

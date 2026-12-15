@@ -3,7 +3,6 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List
 
 from apiflask import APIBlueprint, abort
-from flask import Response, jsonify
 from flask_jwt_extended import get_current_user, jwt_required
 from splitwise.expense import Expense
 from splitwise.user import ExpenseUser
@@ -16,6 +15,7 @@ from models.sql_models import LineItem as LineItemRecord
 from models.sql_models import Transaction
 from queries import get_transactions
 from resources.line_item import LineItem
+from resources.schemas.common import SECURITY, MessageResponse
 from resources.schemas.splitwise import (
     SplitwiseCurrentUserResponse,
     SplitwiseErrorResponse,
@@ -33,7 +33,6 @@ from utils.pg_bulk_ops import (
 logger = logging.getLogger(__name__)
 
 splitwise_blueprint = APIBlueprint("splitwise", __name__)
-_SECURITY = [{"jwtCookie": []}]
 _ERROR_RESPONSES = {
     400: {"description": "Bad request", "schema": SplitwiseErrorResponse},
 }
@@ -46,22 +45,24 @@ _ERROR_RESPONSES = {
 # https://blog.splitwise.com/2013/07/15/setting-up-oauth-for-the-splitwise-api/
 
 
-@splitwise_blueprint.route("/api/refresh/splitwise")
+@splitwise_blueprint.get("/api/refresh/splitwise")
+@splitwise_blueprint.output(MessageResponse)
+@splitwise_blueprint.doc(security=SECURITY)
 @jwt_required()
-def refresh_splitwise_api() -> tuple[Response, int]:
+def refresh_splitwise_api():
     try:
         refresh_splitwise()
         splitwise_to_line_items()
         generate_event_suggestions(get_current_user()["id"])
-        return jsonify("Refreshed Splitwise Connection"), 200
+        return MessageResponse(message="Refreshed Splitwise Connection")
     except Exception as e:
         logger.error(f"Splitwise refresh failed: {e}", exc_info=True)
-        return jsonify({"error": "Splitwise refresh failed"}), 500
+        abort(500, message="Splitwise refresh failed")
 
 
 @splitwise_blueprint.get("/api/splitwise/friends")
 @splitwise_blueprint.output(SplitwiseFriendListResponse)
-@splitwise_blueprint.doc(security=_SECURITY)
+@splitwise_blueprint.doc(security=SECURITY)
 @jwt_required()
 def get_splitwise_friends_api():
     """Get Splitwise friends for expense creation."""
@@ -74,7 +75,7 @@ def get_splitwise_friends_api():
 
 @splitwise_blueprint.get("/api/splitwise/current-user")
 @splitwise_blueprint.output(SplitwiseCurrentUserResponse)
-@splitwise_blueprint.doc(security=_SECURITY)
+@splitwise_blueprint.doc(security=SECURITY)
 @jwt_required()
 def get_splitwise_current_user_api():
     """Get the authenticated Splitwise user."""
@@ -88,7 +89,7 @@ def get_splitwise_current_user_api():
 @splitwise_blueprint.post("/api/splitwise/expenses")
 @splitwise_blueprint.input(SplitwiseExpenseCreateIn, arg_name="body")
 @splitwise_blueprint.output(SplitwiseExpenseCreateResponse, status_code=201)
-@splitwise_blueprint.doc(security=_SECURITY, responses=_ERROR_RESPONSES)
+@splitwise_blueprint.doc(security=SECURITY, responses=_ERROR_RESPONSES)
 @jwt_required()
 def create_splitwise_expense_api(body: SplitwiseExpenseCreateIn):
     """Create a Splitwise expense."""

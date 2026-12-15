@@ -3,15 +3,17 @@ from collections import defaultdict
 from datetime import datetime
 from typing import Any, Dict, List
 
-from flask import Blueprint, Response, jsonify
+from apiflask import APIBlueprint
 from flask_jwt_extended import jwt_required
 
 from domain import get_categorized_data
 from helpers import empty_list
+from resources.schemas.common import SECURITY
+from resources.schemas.monthly_breakdown import MonthlyBreakdownResponse
 
 logger = logging.getLogger(__name__)
 
-monthly_breakdown_blueprint = Blueprint("monthly_breakdown", __name__)
+monthly_breakdown_blueprint = APIBlueprint("monthly_breakdown", __name__)
 
 
 def month_year_range(all_dates_dt: List[datetime]) -> List[str]:
@@ -32,9 +34,11 @@ def month_year_range(all_dates_dt: List[datetime]) -> List[str]:
     return months
 
 
-@monthly_breakdown_blueprint.route("/api/monthly_breakdown")
+@monthly_breakdown_blueprint.get("/api/monthly_breakdown")
+@monthly_breakdown_blueprint.output(MonthlyBreakdownResponse)
+@monthly_breakdown_blueprint.doc(security=SECURITY)
 @jwt_required()
-def get_monthly_breakdown_api() -> tuple[Response, int]:
+def get_monthly_breakdown_api():
     """
     Get Monthly Breakdown For Plotly Graph
     """
@@ -50,7 +54,7 @@ def get_monthly_breakdown_api() -> tuple[Response, int]:
         all_dates.append(formatted_date)
     if not all_dates:
         logger.info("No categorized data found for monthly breakdown")
-        return jsonify({}), 200
+        return {"data": {}}
     # Find min and max date
     all_dates_dt = [datetime.strptime(d, "%m-%Y") for d in all_dates]
     full_range = month_year_range(all_dates_dt)
@@ -64,4 +68,4 @@ def get_monthly_breakdown_api() -> tuple[Response, int]:
     total_categories = len(categories)
     total_amount = sum(sum(item["amount"] for item in category_data) for category_data in categories.values())
     logger.info(f"Generated monthly breakdown: {total_categories} categories, total amount: ${total_amount:.2f}")
-    return jsonify(categories), 200
+    return {"data": categories}

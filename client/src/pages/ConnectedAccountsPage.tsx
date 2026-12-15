@@ -174,7 +174,7 @@ export default function ConnectedAccountsPage() {
 
     const refreshAccount = (accountId: string, source: 'stripe' | 'venmo' | 'splitwise') => {
         setRefreshingAccountId(accountId)
-        refreshAccountMutation.mutate({ accountId, source }, {
+        refreshAccountMutation.mutate({ account_id: accountId, source }, {
             onSuccess: () => {
                 toast.success("Success", {
                     description: "Account data refreshed successfully",
@@ -328,7 +328,7 @@ export default function ConnectedAccountsPage() {
     // Mobile card component for connected accounts
     const AccountCard = ({ name, status, balance, balanceAsOf, onRefresh, onRelink, isRefreshing, canRelink }: {
         name: string;
-        status?: 'active' | 'inactive';
+        status?: string;
         balance?: number | null;
         balanceAsOf?: number | null;
         onRefresh?: () => void;

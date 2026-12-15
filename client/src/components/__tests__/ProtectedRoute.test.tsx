@@ -49,12 +49,12 @@ describe('ProtectedRoute', () => {
 
     it('children are rendered when user is authenticated', async () => {
         mockGet.mockResolvedValue({
-            data: {
+            data: { data: {
                 id: 'user_123',
                 email: 'test@example.com',
                 first_name: 'Test',
                 last_name: 'User',
-            },
+            } },
         });
 
         await act(async () => {
@@ -124,12 +124,12 @@ describe('PublicOnlyRoute', () => {
 
     it('user is redirected to home when authenticated', async () => {
         mockGet.mockResolvedValue({
-            data: {
+            data: { data: {
                 id: 'user_123',
                 email: 'test@example.com',
                 first_name: 'Test',
                 last_name: 'User',
-            },
+            } },
         });
 
         await act(async () => {

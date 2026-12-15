@@ -116,12 +116,12 @@ describe('App', () => {
         mockAxiosInstance.get.mockImplementation((url: string) => {
             if (url.includes('api/auth/me')) {
                 return Promise.resolve({
-                    data: {
+                    data: { data: {
                         id: 'user_123',
                         email: 'test@example.com',
                         first_name: 'Test',
                         last_name: 'User',
-                    }
+                    } }
                 });
             }
             return Promise.resolve({ data: { data: [] } });

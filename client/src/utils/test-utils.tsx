@@ -2,6 +2,7 @@ import { render, RenderOptions } from '@testing-library/react';
 import React, { ReactElement } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { EventInterface, LineItemInterface } from '../hooks/useApi';
 
 // Polyfill for hasPointerCapture - needed for Radix UI components in tests
 if (!Element.prototype.hasPointerCapture) {
@@ -92,25 +93,31 @@ export function setViewportWidth(width: number) {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
 }
 
-// Mock data for tests
-export const mockLineItem = {
-    _id: '1',
+// Mock data for tests; spread them and override what a test cares about
+export const mockLineItem: LineItemInterface = {
     id: '1',
+    transaction_id: 'txn_1',
+    source: 'venmo_api',
+    source_label: 'Venmo',
     date: 1640995200, // Unix timestamp for 2022-01-01
+    payment_method_id: 'pm_1',
     payment_method: 'credit_card',
     description: 'Test transaction',
     responsible_party: 'Test Store',
     amount: 50.00,
+    notes: null,
+    is_manual: false,
 };
 
-export const mockEvent = {
-    _id: '1',
+export const mockEvent: EventInterface = {
     id: '1',
     name: 'Test Event',
+    category: 'Dining',
+    amount: 100.00,
     date: 1640995200,
-    description: 'Test event description',
     line_items: [],
-    totalAmount: 100.00,
+    tags: [],
+    is_duplicate_transaction: false,
 };
 
 // Helper to wait for async operations

@@ -63,7 +63,7 @@ class TestApplicationRoutes:
         """API root endpoint returns welcome message"""
         response = test_client.get("/api/")
         assert response.status_code == 200
-        assert response.get_json() == "Welcome to Budgit API"
+        assert response.get_json() == {"message": "Welcome to Budgit API"}
 
     def test_unhandled_exception_returns_500_with_generic_error(self, test_client, jwt_token, mocker):
         """Unhandled exceptions return 500 with generic error message"""
@@ -149,7 +149,7 @@ class TestApplicationRoutes:
 
         response = test_client.post(
             "/api/refresh/account",
-            json={"accountId": "fca_test123", "source": "stripe"},
+            json={"account_id": "fca_test123", "source": "stripe"},
             headers={"Authorization": "Bearer " + jwt_token},
         )
 
@@ -165,7 +165,7 @@ class TestApplicationRoutes:
 
         response = test_client.post(
             "/api/refresh/account",
-            json={"accountId": "venmo-testuser", "source": "venmo"},
+            json={"account_id": "venmo-testuser", "source": "venmo"},
             headers={"Authorization": "Bearer " + jwt_token},
         )
 
@@ -181,7 +181,7 @@ class TestApplicationRoutes:
 
         response = test_client.post(
             "/api/refresh/account",
-            json={"accountId": "splitwise-testuser", "source": "splitwise"},
+            json={"account_id": "splitwise-testuser", "source": "splitwise"},
             headers={"Authorization": "Bearer " + jwt_token},
         )
 
@@ -191,26 +191,26 @@ class TestApplicationRoutes:
         mock_splitwise_to_line_items.assert_called_once()
 
     def test_refresh_account_requires_account_id_and_source(self, test_client, jwt_token):
-        """Refresh account endpoint requires accountId and source parameters"""
+        """Refresh account endpoint requires account_id and source parameters"""
         response = test_client.post(
             "/api/refresh/account",
-            json={"accountId": "fca_test123"},
+            json={"account_id": "fca_test123"},
             headers={"Authorization": "Bearer " + jwt_token},
         )
 
         assert response.status_code == 400
-        assert "accountId and source are required" in response.get_json()["error"]
+        assert response.get_json()["error"] == "source: Field required"
 
     def test_refresh_account_rejects_invalid_source(self, test_client, jwt_token):
         """Refresh account endpoint rejects invalid source values"""
         response = test_client.post(
             "/api/refresh/account",
-            json={"accountId": "test123", "source": "invalid"},
+            json={"account_id": "test123", "source": "invalid"},
             headers={"Authorization": "Bearer " + jwt_token},
         )
 
         assert response.status_code == 400
-        assert "Invalid source" in response.get_json()["error"]
+        assert response.get_json()["error"] == "source: Input should be 'stripe', 'venmo' or 'splitwise'"
 
     def test_refresh_account_returns_500_on_error(self, test_client, jwt_token, mocker):
         """Refresh account endpoint returns 500 when refresh fails"""
@@ -218,7 +218,7 @@ class TestApplicationRoutes:
 
         response = test_client.post(
             "/api/refresh/account",
-            json={"accountId": "fca_test123", "source": "stripe"},
+            json={"account_id": "fca_test123", "source": "stripe"},
             headers={"Authorization": "Bearer " + jwt_token},
         )
 
@@ -229,7 +229,7 @@ class TestApplicationRoutes:
         """Refresh account endpoint requires authentication"""
         response = test_client.post(
             "/api/refresh/account",
-            json={"accountId": "fca_test123", "source": "stripe"},
+            json={"account_id": "fca_test123", "source": "stripe"},
         )
         assert response.status_code == 401
 
@@ -267,7 +267,7 @@ class TestApplicationRoutes:
             )
 
             assert response.status_code == 200
-            data = response.get_json()
+            data = response.get_json()["data"]
             assert len(data) == 3
 
             # Check Venmo data
@@ -467,7 +467,7 @@ class TestApplicationIntegration:
             )
 
             assert response.status_code == 200
-            data = response.get_json()
+            data = response.get_json()["data"]
 
             # Check Stripe data has both accounts
             stripe_data = next(item for item in data if "stripe" in item)
