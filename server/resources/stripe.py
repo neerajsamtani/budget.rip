@@ -37,6 +37,7 @@ from utils.pg_bulk_ops import (
     bulk_upsert_bank_accounts,
     bulk_upsert_line_items,
     bulk_upsert_transactions,
+    payment_method_names_by_account_id,
 )
 
 logger = logging.getLogger(__name__)
@@ -376,21 +377,15 @@ def stripe_to_line_items() -> None:
     2. Use bulk upsert operations instead of individual upserts
     3. Process transactions in batches to handle large datasets efficiently
     """
-    all_bank_accounts: List[Dict[str, Any]] = get_all_bank_accounts(None)
-    bank_account_lookup: Dict[str, Dict[str, Any]] = {account["id"]: account for account in all_bank_accounts}
+    with SessionLocal() as db:
+        payment_method_names = payment_method_names_by_account_id(db)
 
     stripe_raw_data: List[Dict[str, Any]] = get_transactions("stripe_api", None)
 
     line_items_batch: List[LineItem] = []
 
     for stripe_transaction in stripe_raw_data:
-        # Use memoized account lookup instead of database call
-        stripe_account: Optional[Dict[str, Any]] = bank_account_lookup.get(stripe_transaction["account"])
-
-        if stripe_account:
-            payment_method: str = stripe_account["display_name"]
-        else:
-            payment_method = "Stripe"
+        payment_method = payment_method_names.get(stripe_transaction["account"], "Unknown")
 
         enrichments = stripe_transaction.get("enrichments") or {}
         merchant = enrichments.get("merchant") or {}
