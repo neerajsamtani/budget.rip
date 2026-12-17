@@ -6,6 +6,7 @@ from typing import Any, Dict
 
 from models.database import SessionLocal
 from models.sql_models import Category, Event, EventLineItem, EventSuggestion, EventTag, LineItem, Tag
+from utils.event_suggestions import suggest_unfiled_items
 from utils.id_generator import generate_id
 
 logger = logging.getLogger(__name__)
@@ -132,7 +133,7 @@ def upsert_event(event_dict: Dict[str, Any], user_id: str) -> str:
         return pg_event_id
 
 
-def delete_event_from_postgresql(event_id: str) -> bool:
+def delete_event_from_postgresql(event_id: str, user_id: str) -> bool:
     """
     Delete an event while managing the session lifecycle.
 
@@ -145,5 +146,9 @@ def delete_event_from_postgresql(event_id: str) -> bool:
         if not pg_event:
             return False
 
+        line_item_ids = [item.id for item in pg_event.line_items]
         db_session.delete(pg_event)
+        db_session.flush()
+        # Undo also restores the quick actions without waiting for another account sync.
+        suggest_unfiled_items(db_session, user_id, line_item_ids)
         return True

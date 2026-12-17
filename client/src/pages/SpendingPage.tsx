@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
@@ -10,10 +11,10 @@ import { DateTime } from "luxon";
 import React, { Suspense, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { NON_SPENDING_CATEGORIES } from "../components/charts/chart-utils";
-import type { EventInterface } from "@/hooks/useApi";
+import type { CategoryOption, EventInterface } from "@/hooks/useApi";
 import { Money } from "../components/Money";
 import MultiSelectFilter from "../components/MultiSelectFilter";
-import { useCategories, useEvents, useMonthlyBreakdown, useUnfiledLineItems } from "../hooks/useApi";
+import { useCategories, useEvents, useMonthlyBreakdown, usePrefetchPreviousEvents, useUnfiledLineItems } from "../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
 
 // Charts are only drawn for a year, so recharts (most of this page's code) loads only when one is chosen
@@ -22,6 +23,8 @@ const YearCharts = React.lazy(() => import("../components/charts/YearCharts"));
 const DayFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 type Unit = "month" | "year";
+const NO_EVENTS: EventInterface[] = [];
+const NO_CATEGORIES: CategoryOption[] = [];
 
 interface CategoryTotal {
     name: string;
@@ -57,21 +60,60 @@ function monthRange(months: DateTime[]) {
 }
 
 function PeriodStepper({ unit, start, onChange }: { unit: Unit; start: DateTime; onChange: (start: DateTime) => void }) {
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [pickerYear, setPickerYear] = useState(start.year);
+    const today = DateTime.utc();
+    const choose = (next: DateTime) => {
+        onChange(next.startOf(unit));
+        setPickerOpen(false);
+    };
     const isCurrent = start.hasSame(DateTime.utc(), unit);
-    const step = "flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-gray-100 hover:text-foreground disabled:opacity-30";
+    const step = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-gray-100 hover:text-foreground disabled:opacity-30";
     return (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center sm:gap-1">
             <button type="button" className={step} aria-label={`Previous ${unit}`} onClick={() => onChange(start.minus({ [unit]: 1 }))}>
                 <ChevronLeft className="h-5 w-5" />
             </button>
-            <span className="w-20 text-center font-medium text-foreground sm:w-32">
-                {unit === "year" ? start.toFormat("yyyy") : (
-                    <>
-                        <span className="sm:hidden">{start.toFormat("LLL yyyy")}</span>
-                        <span className="hidden sm:inline">{start.toFormat("LLLL yyyy")}</span>
-                    </>
-                )}
-            </span>
+            <Popover open={pickerOpen} onOpenChange={open => { setPickerYear(start.year); setPickerOpen(open); }}>
+                <PopoverTrigger asChild>
+                    <button
+                        type="button"
+                        className="min-h-11 w-20 whitespace-nowrap rounded-md text-center font-medium text-foreground hover:bg-gray-100 sm:w-32"
+                        aria-label={`Choose ${unit}, ${start.toFormat(unit === "year" ? "yyyy" : "LLLL yyyy")}`}
+                    >
+                        <span className="sm:hidden">{start.toFormat(unit === "year" ? "yyyy" : "LLL yyyy")}</span>
+                        <span className="hidden sm:inline">{start.toFormat(unit === "year" ? "yyyy" : "LLLL yyyy")}</span>
+                    </button>
+                </PopoverTrigger>
+                <PopoverContent className="w-64 space-y-2 p-3">
+                    <select
+                        aria-label="Choose year"
+                        value={pickerYear}
+                        className="h-11 w-full rounded-md border bg-white px-3 text-base"
+                        onChange={event => {
+                            const year = Number(event.target.value);
+                            if (unit === "year") choose(start.set({ year }));
+                            else setPickerYear(year);
+                        }}
+                    >
+                        {Array.from({ length: today.year - 1969 }, (_, i) => <option key={i}>{today.year - i}</option>)}
+                    </select>
+                    {unit === "month" && (
+                        <div className="grid grid-cols-3 gap-1">
+                            {Array.from({ length: 12 }, (_, index) => {
+                                const month = start.set({ year: pickerYear, month: index + 1 });
+                                return (
+                                    <button
+                                        type="button" key={index} disabled={month > today} aria-pressed={month.hasSame(start, "month")}
+                                        className="h-11 rounded-md hover:bg-gray-100 disabled:opacity-30 aria-pressed:bg-primary-dark aria-pressed:text-white"
+                                        onClick={() => choose(month)}
+                                    >{month.toFormat("LLL")}</button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </PopoverContent>
+            </Popover>
             <button type="button" className={step} aria-label={`Next ${unit}`} disabled={isCurrent} onClick={() => onChange(start.plus({ [unit]: 1 }))}>
                 <ChevronRight className="h-5 w-5" />
             </button>
@@ -125,10 +167,21 @@ export default function SpendingPage() {
     const [unit, start, setPeriod] = usePeriod();
     const [searchParams] = useSearchParams();
     const end = start.endOf(unit);
-    const { data: events = [], isPending } = useEvents(start.toUnixInteger(), end.toUnixInteger());
+    const eventsQuery = useEvents(start.toUnixInteger(), end.toUnixInteger());
+    const isEventsError = eventsQuery.isError;
+    const categoriesQuery = useCategories();
+    const isCategoriesError = categoriesQuery.isError;
+    const isLoadingEvents = eventsQuery.isPending || (eventsQuery.isPlaceholderData && !isEventsError);
+    const isLoadingData = isLoadingEvents || categoriesQuery.isPending;
+    const isSpendingDataError = isEventsError || isCategoriesError;
+    const events = isLoadingData || isSpendingDataError ? NO_EVENTS : eventsQuery.data ?? NO_EVENTS;
+    const previousStart = start.minus({ [unit]: 1 }).startOf(unit);
+    const previousEnd = previousStart.endOf(unit);
+    usePrefetchPreviousEvents(previousStart.toUnixInteger(), previousEnd.toUnixInteger());
     const { data: breakdown = {} } = useMonthlyBreakdown();
-    const { data: allCategories = [] } = useCategories();
-    const { data: unfiledLineItems = [] } = useUnfiledLineItems();
+    const allCategories = categoriesQuery.data ?? NO_CATEGORIES;
+    const unfiledQuery = useUnfiledLineItems();
+    const unfiledLineItems = unfiledQuery.data ?? [];
     const categoryColor = useCategoryColor();
     const isCurrent = start.hasSame(DateTime.utc(), unit);
     const periodName = unit === "year" ? start.toFormat("yyyy") : start.toFormat("LLLL");
@@ -185,9 +238,10 @@ export default function SpendingPage() {
     const monthsCounted = unit === "month" ? 1 : monthsInPeriod.length || 1;
     // A period still in progress, or with transactions left to file, would always look cheaper than average,
     // and an average of a single month is too thin to call a month more or less than usual
-    const isComplete = !isCurrent && unfiled === 0;
-    const diff = averageMonth === undefined || !isComplete || unit === "year" || averageBasis.count < 2 ? undefined : total - averageMonth;
+    const isComplete = !isCurrent && unfiledQuery.isSuccess && unfiled === 0;
+    const diff = averageMonth === undefined || !isComplete || unit === "year" || averageBasis.count < 2 || tag.trim() ? undefined : total - averageMonth;
     const linkSearch = `?${searchParams.toString() || `month=${start.toFormat("yyyy-MM")}`}`;
+    const inboxSearch = `?from=${start.toFormat("yyyy-MM-dd")}&to=${end.toFormat("yyyy-MM-dd")}`;
 
     return (
         <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 md:px-8 md:py-10">
@@ -196,14 +250,14 @@ export default function SpendingPage() {
                     <h1 className="mr-auto text-xl font-semibold text-foreground">Spending</h1>
                     <Segmented label="Period" value={unit} options={[["month", "Month"], ["year", "Year"]]} onChange={nextUnit => setPeriod(nextUnit, start.startOf(nextUnit))} />
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1 sm:gap-2">
                     <PeriodStepper unit={unit} start={start} onChange={nextStart => setPeriod(unit, nextStart)} />
-                    <div className="ml-auto flex items-center gap-2">
+                    <div className="ml-auto flex items-center gap-1 sm:gap-2">
                         <button
                             type="button"
                             aria-pressed={!rentIncluded}
                             onClick={() => setChosenCategories(rentIncluded ? spendingCategories.filter(name => name !== "Rent") : [...spendingCategories, "Rent"])}
-                            className={cn("rounded-full border px-3 py-1.5 text-sm", rentIncluded ? "bg-white text-foreground" : "border-foreground bg-foreground text-white")}
+                            className={cn("h-11 w-28 whitespace-nowrap rounded-full border text-sm sm:w-36", rentIncluded ? "bg-white text-foreground" : "border-foreground bg-foreground text-white")}
                         >
                             {rentIncluded ? "Exclude rent" : "Rent excluded ✕"}
                         </button>
@@ -211,11 +265,12 @@ export default function SpendingPage() {
                             type="button"
                             variant="outline"
                             size="sm"
+                            className="h-11 w-11 px-0 sm:w-auto sm:px-4"
                             aria-label={filterCount ? `Filters (${filterCount})` : "Filters"}
                             aria-expanded={filtersOpen}
                             onClick={() => setFiltersOpen(!filtersOpen)}
                         >
-                            {/* Icon only on phones, so the period and both controls fit on one row */}
+                            {/* Icon only on phones to keep the control row compact. */}
                             <SlidersHorizontal className="h-4 w-4" /><span className="hidden sm:inline">{filterCount ? `Filters (${filterCount})` : "Filters"}</span>
                         </Button>
                     </div>
@@ -236,11 +291,12 @@ export default function SpendingPage() {
                     <Button type="button" variant="ghost" size="sm" disabled={!filterCount} onClick={() => { setTag(""); setChosenCategories(null); }}>
                         Clear filters
                     </Button>
+                    <p className="text-sm text-muted-foreground">Category filters affect spending and its average. Tag filters apply to every total. Money in and savings include every category.</p>
                 </div>
             )}
 
             {unfiled > 0 && (
-                <Link to="/inbox" className="flex items-center gap-3 rounded-lg bg-[#F4F6FA] px-4 py-3 text-sm text-foreground no-underline hover:bg-[#EDF0F6]">
+                <Link to={`/inbox${inboxSearch}`} className="flex items-center gap-3 rounded-lg bg-[#F4F6FA] px-4 py-3 text-sm text-foreground no-underline hover:bg-[#EDF0F6]">
                     <Inbox className="h-4 w-4 shrink-0 text-primary" />
                     <span className="flex-1">
                         <strong className="font-semibold">{unfiled} unfiled</strong> from {periodName} · totals incomplete
@@ -248,17 +304,19 @@ export default function SpendingPage() {
                     <span className="shrink-0 font-medium text-primary">File them →</span>
                 </Link>
             )}
+            {unfiledQuery.isError && <div role="alert" className="flex items-center gap-3 rounded-lg bg-[#F4F6FA] px-4 py-3 text-sm text-foreground"><span className="flex-1">Could not check for unfiled transactions in {periodName}.</span><Button type="button" variant="outline" size="sm" onClick={() => unfiledQuery.refetch()}>Try again</Button></div>}
 
             <section aria-label="Summary">
-                <p className="text-sm text-muted-foreground">Spent in {periodName}{isCurrent ? " so far" : ""}{rentIncluded ? "" : ", excluding rent"}</p>
+                <p className="text-sm text-muted-foreground">Filed spending in {periodName}{isCurrent ? " so far" : ""}{rentIncluded ? "" : ", excluding rent"}</p>
                 <div className="mt-1 text-5xl font-semibold tracking-tight text-foreground">
-                    {isPending ? <Spinner size="md" /> : <Money amount={total} />}
+                    {isLoadingData ? <Spinner size="md" /> : isSpendingDataError ? "—" : <Money amount={total} />}
                 </div>
-                <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
+                {isSpendingDataError && <div role="alert" className="mt-2 flex items-center gap-3 text-sm text-red-700"><span>{isEventsError ? `Could not load expenses for ${periodName}.` : "Could not load spending categories."}</span><Button type="button" variant="outline" size="sm" onClick={() => { if (isEventsError) void eventsQuery.refetch(); if (isCategoriesError) void categoriesQuery.refetch(); }}>Try again</Button></div>}
+                {!isLoadingData && !isSpendingDataError && <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
                     {unit === "year" && monthsInPeriod.length > 0 && (
                         <span>{CurrencyFormatter.format(total / monthsCounted)} a month ({monthRange(monthsInPeriod).label})</span>
                     )}
-                    {averageMonth !== undefined && diff === undefined && unit === "month" && (
+                    {averageMonth !== undefined && diff === undefined && unit === "month" && !tag.trim() && (
                         <span>An average month is {CurrencyFormatter.format(averageMonth)} ({averageBasis.label})</span>
                     )}
                     {diff !== undefined && (
@@ -274,18 +332,23 @@ export default function SpendingPage() {
                     {events.length > 0 && (cashFlow <= 0
                         ? <span>Saved <span className="font-medium text-emerald-700">{CurrencyFormatter.format(-cashFlow)}</span></span>
                         : <span>Spent <span className="font-medium text-amber-700">{CurrencyFormatter.format(cashFlow)}</span> more than came in</span>)}
-                </div>
+                    {events.length > 0 && chosenCategories && (
+                        <span className="basis-full text-xs">{rentIncluded ? "Cash flow includes all categories." : "Cash flow includes rent."}</span>
+                    )}
+                </div>}
             </section>
 
-            {unit === "year" && <Suspense fallback={<div className="flex justify-center py-10"><Spinner size="md" /></div>}><YearCharts breakdown={breakdown} categories={spendingCategories} year={start.toFormat("yyyy")} events={events} /></Suspense>}
+            {unit === "year" && !isLoadingData && !isSpendingDataError && <Suspense fallback={<div className="flex justify-center py-10"><Spinner size="md" /></div>}><YearCharts breakdown={breakdown} categories={spendingCategories} year={start.toFormat("yyyy")} events={events} /></Suspense>}
 
             <section aria-label="Expenses" className="overflow-hidden rounded-xl border bg-white">
                 <div className="flex items-center justify-between gap-3 border-b px-5 py-3">
                     <h2 className="font-semibold text-foreground">Expenses</h2>
                     <Segmented label="Group expenses" value={listMode} options={[["category", "By category"], ["date", "By date"]]} onChange={mode => setListMode(mode)} />
                 </div>
-                {spendingEvents.length === 0 && !isPending ? (
+                {isSpendingDataError ? <p role="status" className="px-5 py-10 text-center text-muted-foreground">Expenses could not be loaded.</p> : spendingEvents.length === 0 && !isLoadingData ? (
                     <p className="px-5 py-10 text-center text-muted-foreground">Nothing filed for {periodName}{filterCount ? " that matches the filters" : " yet"}.</p>
+                ) : isLoadingData ? (
+                    <div className="flex justify-center py-10"><Spinner size="md" /></div>
                 ) : listMode === "category" ? (
                     <ul>
                         {categories.map(category => (

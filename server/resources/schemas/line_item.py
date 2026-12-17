@@ -35,6 +35,7 @@ class EventSuggestionOut(BaseModel):
     category_id: str | None
     category: str | None
     matched_hint_name: str | None
+    active_hint_id: str | None = None
     source: SuggestionSource
     source_metadata: SuggestionMetadata | None
 

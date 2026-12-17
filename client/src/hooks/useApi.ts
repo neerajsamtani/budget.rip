@@ -1,5 +1,5 @@
 import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, UseMutationResult, useQuery, useQueryClient, UseQueryResult } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useEffect } from 'react';
 import type { components } from '../types/api.generated';
 import axiosInstance from '../utils/axiosInstance';
 
@@ -19,6 +19,7 @@ export interface LineItemFilters {
 export const queryKeys = {
   event: (eventId: string) => ['event', eventId] as const,
   events: (startTime?: number, endTime?: number) => ['events', startTime, endTime] as const,
+  recentCategoryCounts: (startTime: number, endTime: number) => ['recentCategoryCounts', startTime, endTime] as const,
   lineItem: (lineItemId: string) => ['lineItem', lineItemId] as const,
   unfiledLineItems: () => ['lineItems', 'unfiled'] as const,
   lineItemPages: (filters: LineItemFilters) => ['lineItems', 'pages', filters] as const,
@@ -56,13 +57,92 @@ function invalidate(queryClient: QueryClient, now: QueryRoot[], later: QueryRoot
 export function useEvents(startTime?: number, endTime?: number): UseQueryResult<EventInterface[]> {
   return useQuery({
     queryKey: queryKeys.events(startTime, endTime),
-    queryFn: async () => {
-      const response = await axiosInstance.get<Schemas['EventListResponse']>('api/events', { params: { start_time: startTime, end_time: endTime } });
-      return response.data.data;
-    },
-    enabled: !!startTime && !!endTime,
+    queryFn: () => fetchEvents(startTime, endTime),
+    enabled: startTime !== undefined && endTime !== undefined,
     ...listQueryOptions,
   });
+}
+
+async function fetchEvents(startTime?: number, endTime?: number, signal?: AbortSignal): Promise<EventInterface[]> {
+  const response = await axiosInstance.get<Schemas['EventListResponse']>('api/events', {
+    params: { start_time: startTime, end_time: endTime },
+    signal,
+  });
+  return response.data.data;
+}
+
+/** Schedules the supplied previous-period range in the browser's idle time. */
+export function usePrefetchPreviousEvents(startTime: number, endTime: number): void {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime < startTime) return;
+    const queryKey = queryKeys.events(startTime, endTime);
+    const prefetch = () => {
+      void queryClient.prefetchQuery({
+        queryKey,
+        queryFn: ({ signal }) => fetchEvents(startTime, endTime, signal),
+        staleTime: LIST_STALE_TIME_MS,
+      });
+    };
+
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(prefetch, { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(prefetch, 500);
+    return () => window.clearTimeout(timer);
+  }, [queryClient, startTime, endTime]);
+}
+
+function recentEventRange(): [number, number] {
+  const day = 86400;
+  const today = Math.floor(Date.now() / (1000 * day)) * day;
+  return [today - 90 * day, today + day - 1];
+}
+
+const EMPTY_CATEGORY_COUNTS = new Map<string, number>();
+
+function countCategories(events: EventInterface[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  events.forEach(event => counts.set(event.category, (counts.get(event.category) ?? 0) + 1));
+  return counts;
+}
+
+/** Cache only the frequencies needed by the filing form. */
+export function useRecentCategoryCounts(): Map<string, number> {
+  const [start, end] = recentEventRange();
+  const { data } = useQuery({
+    queryKey: queryKeys.recentCategoryCounts(start, end),
+    queryFn: async () => countCategories(await fetchEvents(start, end)),
+    staleTime: LIST_STALE_TIME_MS,
+  });
+  return data ?? EMPTY_CATEGORY_COUNTS;
+}
+
+// Apply only confirmed writes. A pending sync or split refetch must not put a filed item back in the Inbox.
+async function recordFiling(queryClient: QueryClient, event: EventInterface) {
+  const inbox = queryKeys.unfiledLineItems();
+  await queryClient.cancelQueries({ queryKey: inbox });
+  const ids = new Set(event.line_items);
+  queryClient.setQueryData<LineItemInterface[]>(inbox, rows => rows?.filter(row => !ids.has(row.id)));
+
+  const [start, end] = recentEventRange();
+  if (event.date >= start && event.date <= end) {
+    const queryKey = queryKeys.recentCategoryCounts(start, end);
+    if (queryClient.isFetching({ queryKey })) {
+      // The first load raced the write, so the server may already have counted it.
+      await queryClient.cancelQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey });
+    } else {
+      queryClient.setQueryData<Map<string, number>>(queryKey, counts =>
+        counts && new Map(counts).set(event.category, (counts.get(event.category) ?? 0) + 1));
+    }
+  }
+
+  // Spending and the ledger are off screen. Refresh on return, without copying every page for each filing.
+  void queryClient.invalidateQueries({ queryKey: ['lineItems', 'pages'], refetchType: 'none' });
+  invalidate(queryClient, [], ['lineItem', 'events', 'monthlyBreakdown', 'tags']);
 }
 
 export function useEvent(eventId: string): UseQueryResult<EventInterface> {
@@ -88,15 +168,6 @@ export function useUnfiledLineItems(enabled = true): UseQueryResult<LineItemInte
     enabled,
     ...listQueryOptions,
   });
-}
-
-/** Takes filed line items out of the Inbox at once, rather than when the refetch lands. */
-export function useRemoveUnfiledLineItems(): (lineItemIds: string[]) => void {
-  const queryClient = useQueryClient();
-  return useCallback((lineItemIds: string[]) => {
-    queryClient.setQueryData<LineItemInterface[]>(queryKeys.unfiledLineItems(),
-      lineItems => lineItems?.filter(lineItem => !lineItemIds.includes(lineItem.id)));
-  }, [queryClient]);
 }
 
 export const LINE_ITEM_PAGE_SIZE = 100;
@@ -248,12 +319,7 @@ export function useCreateEvent(): UseMutationResult<EventInterface, Error, Creat
       const response = await axiosInstance.post<Schemas['EventSingleResponse']>('api/events', eventData);
       return response.data.data;
     },
-    // The line items stay listed until the event is created: the Inbox removes them itself on success, and removing
-    // them early would switch the form away from them and lose what was entered if creation fails. A refetch started
-    // earlier (say, by creating a Splitwise expense) is cancelled so it can't bring them back once filed.
-    onMutate: () => queryClient.cancelQueries({ queryKey: ['lineItems'] }),
-    onSuccess: () => invalidate(queryClient, [], ['events', 'monthlyBreakdown', 'tags']),
-    onSettled: () => invalidate(queryClient, ['lineItems']),
+    onSuccess: event => recordFiling(queryClient, event),
   });
 }
 
@@ -267,7 +333,7 @@ export function useUpdateEvent(): UseMutationResult<EventInterface, Error, Updat
       const response = await axiosInstance.put<Schemas['EventSingleResponse']>(`api/events/${eventId}`, eventData);
       return response.data.data;
     },
-    onSuccess: () => invalidate(queryClient, ['event', 'events', 'eventLineItems'], ['lineItems', 'monthlyBreakdown', 'tags']),
+    onSuccess: () => invalidate(queryClient, ['event', 'events', 'eventLineItems'], ['lineItems', 'monthlyBreakdown', 'tags', 'recentCategoryCounts']),
   });
 }
 
@@ -297,7 +363,7 @@ export function useUpdateLineItem(): UseMutationResult<LineItemInterface, Error,
     },
     onSuccess: (lineItem) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.lineItem(lineItem.id) });
-      invalidate(queryClient, ['lineItems', 'eventLineItems'], ['events', 'monthlyBreakdown']);
+      invalidate(queryClient, ['lineItems', 'eventLineItems'], ['events', 'monthlyBreakdown', 'recentCategoryCounts']);
     },
   });
 }
@@ -337,7 +403,7 @@ export function useDeleteEvent(): UseMutationResult<void, Error, string> {
     mutationFn: async (eventId: string) => {
       await axiosInstance.delete(`api/events/${eventId}`);
     },
-    onSuccess: () => invalidate(queryClient, ['event', 'events'], ['lineItems', 'monthlyBreakdown', 'tags']),
+    onSuccess: () => invalidate(queryClient, ['event', 'events'], ['lineItem', 'lineItems', 'monthlyBreakdown', 'tags', 'recentCategoryCounts']),
   });
 }
 
@@ -371,7 +437,7 @@ export function useRefreshAllData(): UseMutationResult<LineItemInterface[], Erro
     onSuccess: (unfiled) => {
       queryClient.setQueryData(queryKeys.unfiledLineItems(), unfiled);
       queryClient.invalidateQueries({ queryKey: ['lineItems', 'pages'] });
-      invalidate(queryClient, ['events', 'monthlyBreakdown']);
+      invalidate(queryClient, ['events', 'monthlyBreakdown', 'recentCategoryCounts']);
     },
   });
 }
@@ -438,7 +504,7 @@ export function useAcceptEventSuggestion(): UseMutationResult<EventInterface, Er
       const response = await axiosInstance.post<Schemas['EventSingleResponse']>(`api/event-suggestions/${suggestionId}/accept`, body);
       return response.data.data;
     },
-    onSuccess: () => invalidate(queryClient, ['events', 'lineItems', 'monthlyBreakdown']),
+    onSuccess: event => recordFiling(queryClient, event),
   });
 }
 

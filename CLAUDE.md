@@ -62,8 +62,8 @@ Dependencies are managed by uv (`uv sync`, `uv run <command>`). `make help` list
 - Pages in `src/pages/`, components in `src/components/`, shadcn/ui primitives in `src/components/ui/`
 - Three screens, in a sidebar on desktop and bottom tabs on phones: Inbox (`/inbox`, filing, splitting and linking), Spending (`/`, totals, comparisons and charts for a month or a year, with the period in the URL) and Accounts (`/accounts`, connected accounts, and every transaction at `?view=transactions`). Expenses and transactions have detail pages at `/events/:id` and `/line_items/:id`; `App.tsx` redirects the routes of the pages these replaced
 - All API calls go through TanStack Query hooks in `src/hooks/useApi.ts`, using `axiosInstance` (`src/utils/axiosInstance.tsx`: cookies, CSRF header, 401 redirect)
-- Toasts via `showSuccessToast()` / `showErrorToast()` from `src/utils/toast-helpers.ts`
-- The unfiled line items behind the Inbox, its count badge and Spending's unfiled note are one query, `useUnfiledLineItems()`; after filing, `useRemoveUnfiledLineItems()` takes them out of its cache rather than waiting for the refetch. Server data lives in the query cache, not in React state or context
+- Toasts via `showSuccessToast()` / `showErrorToast()` from `src/utils/toast-helpers.ts`. Filing uses `showFiledToast()` from `src/utils/filingToast.tsx` for its compact Undo action
+- The unfiled line items behind the Inbox, its count badge and Spending's unfiled note are one query, `useUnfiledLineItems()`. On success, both filing mutations call `recordFiling()` to remove filed items from its cache and update recent category counts. Keep server data in the query cache.
 
 ### Server
 - Routes are APIFlask `APIBlueprint`s in `resources/`, registered in `application.py`

@@ -70,12 +70,13 @@ def test_seed_suggests_categories_for_unreviewed_items(sandbox_clients):
     seed()
 
     with SessionLocal.begin() as db:
-        hint_name = db.query(EventHint).filter(EventHint.user_id == SANDBOX_USER_ID).one().prefill_name
+        hint_names = {hint.prefill_name for hint in db.query(EventHint).filter(EventHint.user_id == SANDBOX_USER_ID)}
         suggested = {
             s.line_item.description: (s.suggested_name, s.category.name if s.category else None)
             for s in db.query(EventSuggestion).filter(EventSuggestion.user_id == SANDBOX_USER_ID).all()
         }
-    assert hint_name == "Spotify"
+    assert hint_names == {"Spotify", "Uber"}
+    assert suggested["UBER *TRIP"] == ("Uber", "Transit")
     assert suggested["SPOTIFY USA"] == ("Spotify", "Subscription")
     assert suggested["TRADER JOE'S #552"][1] == "Groceries"
 

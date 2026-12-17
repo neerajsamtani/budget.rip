@@ -135,6 +135,9 @@ def get_all_line_items(
                     EventSuggestion.source_metadata,
                     Category.name.label("category"),
                     EventHint.name.label("matched_hint_name"),
+                    EventHint.id.label("hint_id"),
+                    EventHint.is_active,
+                    EventHint.prefill_category_id,
                 )
                 # Outer join so a suggestion whose category was deleted stays visible and can be corrected.
                 .outerjoin(
@@ -159,6 +162,8 @@ def get_all_line_items(
                     "category_id": row.category_id,
                     "category": row.category,
                     "matched_hint_name": row.matched_hint_name,
+                    # Suggestions survive rule edits. Only group those still backed by an active rule for this category.
+                    "active_hint_id": row.hint_id if row.is_active and row.prefill_category_id == row.category_id else None,
                     "source": row.source,
                     "source_metadata": row.source_metadata,
                 }

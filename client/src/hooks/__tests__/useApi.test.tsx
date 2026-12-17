@@ -33,9 +33,10 @@ import {
     useEventLineItems,
     useLineItem,
     useEvents,
+    useRecentCategoryCounts,
     LINE_ITEM_PAGE_SIZE,
     useLineItemPages,
-    useRemoveUnfiledLineItems,
+    usePrefetchPreviousEvents,
     useUnfiledLineItems,
     useLogin,
     useLogout,
@@ -63,6 +64,7 @@ const createWrapper = (queryClient = createTestQueryClient()) => {
 describe('useApi hooks', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        window.history.replaceState({}, '', '/');
     });
 
     describe('queryKeys', () => {
@@ -130,6 +132,57 @@ describe('useApi hooks', () => {
         });
     });
 
+    describe('useRecentCategoryCounts', () => {
+        it('shares the recent event request and returns stable category frequencies', async () => {
+            const recentEvents = [
+                { id: 'e1', name: 'Dinner', category: 'Dining', amount: 20, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], is_duplicate_transaction: false },
+                { id: 'e2', name: 'Lunch', category: 'Dining', amount: 10, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], is_duplicate_transaction: false },
+                { id: 'e3', name: 'Rent', category: 'Housing', amount: 100, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], is_duplicate_transaction: false },
+            ];
+            mockGet.mockResolvedValue({ data: { data: recentEvents } });
+            const queryClient = createTestQueryClient();
+            const { result, rerender } = renderHook(() => useRecentCategoryCounts(), { wrapper: createWrapper(queryClient) });
+
+            await waitFor(() => expect(result.current.get('Dining')).toBe(2));
+            const counts = result.current;
+            rerender();
+            expect(result.current).toBe(counts);
+            expect(mockGet).toHaveBeenCalledTimes(1);
+        });
+
+        it('increments the cached counts when an event is filed', async () => {
+            const lineItem = { id: 'line-1' };
+            const recentEvent = { id: 'e1', name: 'Dinner', category: 'Dining', amount: 20, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], is_duplicate_transaction: false };
+            mockGet.mockResolvedValue({ data: { data: [recentEvent] } });
+            mockPost.mockResolvedValue({ data: { data: { ...recentEvent, id: 'e2', category: 'Housing', line_items: ['line-1'] } } });
+            const queryClient = createTestQueryClient();
+            queryClient.setQueryDefaults(['lineItems'], { gcTime: 60_000 });
+            queryClient.setQueryData(queryKeys.unfiledLineItems(), [lineItem]);
+            const { result } = renderHook(() => ({ counts: useRecentCategoryCounts(), create: useCreateEvent() }), { wrapper: createWrapper(queryClient) });
+
+            await waitFor(() => expect(result.current.counts.get('Dining')).toBe(1));
+            await act(async () => {
+                await result.current.create.mutateAsync({ name: 'Rent', category: 'Housing', line_items: ['line-1'] });
+            });
+
+            expect(result.current.counts.get('Dining')).toBe(1);
+            await waitFor(() => expect(result.current.counts.get('Housing')).toBe(1));
+            expect(queryClient.getQueryData(queryKeys.unfiledLineItems())).toEqual([]);
+            expect(mockGet).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('usePrefetchPreviousEvents', () => {
+        it('prefetches the supplied previous period when idle', async () => {
+            mockGet.mockResolvedValue({ data: { data: [] } });
+            renderHook(() => usePrefetchPreviousEvents(10_000, 19_999), { wrapper: createWrapper() });
+
+            await waitFor(() => expect(mockGet).toHaveBeenCalledWith('api/events', expect.objectContaining({
+                params: { start_time: 10_000, end_time: 19_999 },
+            })));
+        });
+    });
+
     describe('useEvent', () => {
         it('fetches a specific event', async () => {
             const mockEvent = { id: 'event-123', name: 'Dinner', amount: 42, date: 1640995200, line_items: [] };
@@ -186,15 +239,18 @@ describe('useApi hooks', () => {
             expect(result.current.data).toEqual(mockLineItems);
         });
 
-        it('filed line items leave the inbox before the refetch lands', async () => {
+        it('a successful filing removes only the confirmed rows without another request', async () => {
             const queryClient = createTestQueryClient();
             queryClient.setQueryDefaults(['lineItems'], { gcTime: 60_000 });
             queryClient.setQueryData(queryKeys.unfiledLineItems(), [{ id: 'line-1' }, { id: 'line-2' }, { id: 'line-3' }]);
-            const { result } = renderHook(() => useRemoveUnfiledLineItems(), { wrapper: createWrapper(queryClient) });
+            const event = { id: 'e1', name: 'Dinner', category: 'Dining', line_items: ['line-1', 'line-3'] };
+            mockPost.mockResolvedValue({ data: { data: event } });
+            const { result } = renderHook(() => useCreateEvent(), { wrapper: createWrapper(queryClient) });
 
-            act(() => result.current(['line-1', 'line-3']));
+            await act(async () => { await result.current.mutateAsync(event); });
 
-            expect(queryClient.getQueryData<Array<{ id: string }>>(queryKeys.unfiledLineItems())).toEqual([{ id: 'line-2' }]);
+            expect(queryClient.getQueryData(queryKeys.unfiledLineItems())).toEqual([{ id: 'line-2' }]);
+            expect(mockGet).not.toHaveBeenCalled();
         });
     });
 
@@ -345,7 +401,7 @@ describe('useApi hooks', () => {
 
     describe('useCreateEvent', () => {
         it('creates an event and invalidates queries', async () => {
-            mockPost.mockResolvedValue({ data: { id: 'new-event' } });
+            mockPost.mockResolvedValue({ data: { data: { id: 'new-event', name: 'New Event', category: 'Dining', amount: 25, date: 1640995200, line_items: ['line-1', 'line-2'], tags: [], is_duplicate_transaction: false } } });
 
             const queryClient = createTestQueryClient();
             const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
@@ -370,7 +426,7 @@ describe('useApi hooks', () => {
                 line_items: ['line-1', 'line-2'],
             });
 
-            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['lineItems'] });
+            expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['lineItems'] });
             expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['events'], refetchType: 'none' });
             expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
             expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tags'], refetchType: 'none' });
@@ -552,7 +608,7 @@ describe('useApi hooks', () => {
 
     describe('event suggestion mutations', () => {
         it('accepts a suggestion with the edited name and category and invalidates event data', async () => {
-            mockPost.mockResolvedValue({ data: { id: 'evt-1', name: 'Edited title' } });
+            mockPost.mockResolvedValue({ data: { data: { id: 'evt-1', name: 'Edited title', category: 'Dining', amount: 25, date: 1640995200, line_items: ['line-1'], tags: [], is_duplicate_transaction: false } } });
             const queryClient = createTestQueryClient();
             const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
             const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -565,9 +621,9 @@ describe('useApi hooks', () => {
             });
 
             expect(mockPost).toHaveBeenCalledWith('api/event-suggestions/es-1/accept', { name: 'Edited title', category_id: 'cat_dining' });
-            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['events'] });
-            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['lineItems'] });
-            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['monthlyBreakdown'] });
+            expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['events'] });
+            expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['lineItems'] });
+            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['monthlyBreakdown'], refetchType: 'none' });
         });
 
         it('rejects a suggestion and invalidates line items', async () => {

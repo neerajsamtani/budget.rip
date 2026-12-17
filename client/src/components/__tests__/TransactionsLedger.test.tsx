@@ -13,6 +13,7 @@ const lineItems = [
 describe('TransactionsLedger', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        window.history.replaceState({}, '', '/accounts?view=transactions');
         mockAxiosInstance.get.mockImplementation(async (url: string) => {
             if (url === 'api/line_items') return { data: { data: lineItems } };
             return { data: { data: [] } };
@@ -39,9 +40,23 @@ describe('TransactionsLedger', () => {
 
         await userEvent.type(await screen.findByRole('searchbox', { name: 'Search' }), '2000');
 
+        await waitFor(() => expect(mockAxiosInstance.get).toHaveBeenCalledWith('api/line_items', { params: { limit: LINE_ITEM_PAGE_SIZE, search: '2000' } }));
         await waitFor(() => expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([expect.stringContaining('Sandbox Apartments')]));
         const searches = mockAxiosInstance.get.mock.calls.filter(([url, config]) => url === 'api/line_items' && config?.params?.search);
         expect(searches).toEqual([['api/line_items', { params: { limit: LINE_ITEM_PAGE_SIZE, search: '2000' } }]]);
+    });
+
+    it('matches loaded rows immediately and keeps ledger filters in the detail return link', async () => {
+        render(<TransactionsLedger />);
+        const search = await screen.findByRole('searchbox', { name: 'Search' });
+        await userEvent.type(search, 'pizza');
+
+        expect(screen.getByRole('link', { name: /pizza night/ })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Sandbox Apartments/ })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /pizza night/ })).toHaveAttribute(
+            'href',
+            '/line_items/li_pizza?returnTo=%2Faccounts%3Fview%3Dtransactions%26q%3Dpizza'
+        );
     });
 
     it('dates are sent to the server', async () => {

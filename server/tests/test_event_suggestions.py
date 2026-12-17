@@ -62,6 +62,18 @@ def test_refresh_generation_materializes_matching_categorized_hint(pg_session, t
     assert suggestion["name"] == "Spotify"
     assert suggestion["category"] == "Subscription"
     assert suggestion["matched_hint_name"] == "Spotify purchases"
+    assert suggestion["active_hint_id"] == "eh_suggestion"
+
+
+def test_disabled_rule_no_longer_qualifies_for_group_review(pg_session, test_client, jwt_token):
+    line_item, _ = create_matching_line_item_and_hint(pg_session)
+    generate_event_suggestions("user_id")
+    pg_session.get(EventHint, "eh_suggestion").is_active = False
+    pg_session.commit()
+
+    suggestion = review_suggestions(test_client, jwt_token)[line_item.id]
+    assert suggestion["matched_hint_name"] == "Spotify purchases"
+    assert suggestion["active_hint_id"] is None
 
 
 def test_hint_without_category_does_not_create_quick_suggestion(pg_session):
@@ -105,6 +117,20 @@ def test_accepting_suggestion_with_edited_title_creates_event_and_deletes_sugges
     assert event.description == "My Spotify subscription"
     assert pg_session.query(EventLineItem).filter_by(event_id=event.id, line_item_id=line_item.id).one()
     assert pg_session.query(EventSuggestion).count() == 0
+
+
+def test_undo_restores_a_fresh_suggestion_for_the_returned_item(pg_session, test_client, jwt_token):
+    line_item, _ = create_matching_line_item_and_hint(pg_session)
+    generate_event_suggestions("user_id")
+    original_id = pg_session.query(EventSuggestion).one().id
+    event = accept(test_client, jwt_token, original_id, {}).get_json()["data"]
+
+    response = test_client.delete(f"/api/events/{event['id']}", headers={"Authorization": f"Bearer {jwt_token}"})
+
+    assert response.status_code == 204
+    restored = review_suggestions(test_client, jwt_token)[line_item.id]
+    assert restored["id"] != original_id
+    assert restored["active_hint_id"] == "eh_suggestion"
 
 
 def test_normal_event_creation_also_deletes_suggestion(pg_session, test_client, jwt_token):
@@ -178,6 +204,7 @@ def test_stripe_suggestion_is_materialized_without_any_hints(pg_session, test_cl
         "category_id": groceries.id,
         "category": "Groceries",
         "matched_hint_name": None,
+        "active_hint_id": None,
         "source": "stripe_personal_finance",
         "source_metadata": {
             "mapping_version": 1,

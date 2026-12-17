@@ -2950,6 +2950,11 @@ export interface components {
             /** Matched Hint Name */
             matched_hint_name: string | null;
             /**
+             * Active Hint Id
+             * @default null
+             */
+            active_hint_id?: string | null;
+            /**
              * Source
              * @enum {string}
              */
@@ -3143,6 +3148,11 @@ export interface components {
             category: string | null;
             /** Matched Hint Name */
             matched_hint_name: string | null;
+            /**
+             * Active Hint Id
+             * @default null
+             */
+            active_hint_id?: string | null;
             /**
              * Source
              * @enum {string}
@@ -3684,6 +3694,11 @@ export interface components {
             category: string | null;
             /** Matched Hint Name */
             matched_hint_name: string | null;
+            /**
+             * Active Hint Id
+             * @default null
+             */
+            active_hint_id?: string | null;
             /**
              * Source
              * @enum {string}
