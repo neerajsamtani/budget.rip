@@ -12,7 +12,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
           role="radio"
           aria-checked={value === option}
           onClick={() => onChange(option)}
-          className={cn("rounded px-3 py-1 text-sm", value === option ? "bg-foreground text-white" : "text-foreground")}
+          className={cn("min-h-11 rounded px-3 py-1 text-sm", value === option ? "bg-foreground text-white" : "text-foreground")}
         >
           {text}
         </button>

@@ -1,4 +1,4 @@
-import type { LineItemInterface } from "@/hooks/useApi";
+import type { LineItemFilters, LineItemInterface } from "@/hooks/useApi";
 
 function isAlphanumeric(str: string) {
     return /^[a-zA-Z0-9]+$/.test(str);
@@ -64,4 +64,18 @@ export function transactionText(lineItem: Pick<LineItemInterface, "source" | "de
     const title = merchant || lineItem.description;
     const detail = merchant ? lineItem.description : lineItem.responsible_party;
     return { title, detail: detail && detail !== title ? detail : "" };
+}
+
+export function filterTransactions(
+    allLineItems: LineItemInterface[],
+    { search, paymentMethod, startDate, endDate }: LineItemFilters
+) {
+    const words = search.trim().toLowerCase();
+    const from = startDate ? Date.parse(startDate) / 1000 : -Infinity;
+    const to = endDate ? Date.parse(endDate) / 1000 + 86400 : Infinity;
+    return allLineItems.filter(lineItem => {
+        return (!words || [lineItem.description, lineItem.responsible_party, Math.abs(lineItem.amount).toFixed(2)].some(field => field?.toLowerCase().includes(words)))
+            && (paymentMethod === "All" || lineItem.payment_method === paymentMethod)
+            && lineItem.date >= from && lineItem.date < to;
+    });
 }

@@ -111,7 +111,7 @@ def update_event_api(event_id: str, body: EventUpdateIn):
 @jwt_required()
 def delete_event_api(event_id: str):
     """Delete an event, returning its line items to the Inbox."""
-    if not delete_event_from_postgresql(event_id):
+    if not delete_event_from_postgresql(event_id, get_current_user()["id"]):
         logger.warning(f"Event deletion attempt for non-existent event: {event_id}")
         abort(404, message="Event not found")
 

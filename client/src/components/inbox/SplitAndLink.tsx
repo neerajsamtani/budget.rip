@@ -5,7 +5,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { Link2, Search, Users, X } from "lucide-react";
 import { DateTime } from "luxon";
-import React, { useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { LineItemInterface, SplitwiseFriend, useCreateSplitwiseExpense, useSplitwiseCurrentUser, useSplitwiseFriends } from "../../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../../utils/formatters";
 import { parseMoneyToCents } from "../../utils/money";
@@ -83,7 +83,7 @@ function LinkPicker({ lineItem, lineItems, linkedIds, onLink, onClose }: Omit<Sp
                     autoFocus
                     value={query}
                     onChange={event => setQuery(event.target.value)}
-                    placeholder="Search by name, person or amount"
+                    placeholder="Name, person or amount"
                     className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
                 />
                 <Button type="button" variant="ghost" size="sm" onClick={onClose}>Done</Button>
@@ -273,11 +273,15 @@ function SplitwisePanel({ charges, paybacks, name, fileTotal, onCreated, onClose
  */
 export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onUnlink, fileTotal, onSplit, onSplitOpenChange }: SplitAndLinkProps) {
     const [panel, setPanelState] = useState<"splitwise" | "link" | null>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
     const setPanel = (next: "splitwise" | "link" | null) => {
         setPanelState(next);
         onSplitOpenChange?.(next === "splitwise");
     };
     const linked = lineItems.filter(other => linkedIds.includes(other.id));
+    useEffect(() => {
+        if (panel) panelRef.current?.scrollIntoView({ block: "start" });
+    }, [panel]);
     const suggestions = useMemo(
         () => findRelated(lineItem, lineItems).filter(related => !linkedIds.includes(related.lineItem.id)),
         [lineItem, lineItems, linkedIds]
@@ -288,36 +292,38 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
             <p className="text-sm text-muted-foreground">Split & link</p>
             <div className="grid grid-cols-2 gap-2">
                 {lineItem.amount > 0 && (
-                    <Button type="button" variant="outline" size="sm" aria-expanded={panel === "splitwise"} onClick={() => setPanel(panel === "splitwise" ? null : "splitwise")}>
+                    <Button type="button" variant="outline" size="sm" className="h-11 px-2" aria-expanded={panel === "splitwise"} onClick={() => setPanel(panel === "splitwise" ? null : "splitwise")}>
                         <Users className="h-4 w-4" /> Split on Splitwise
                     </Button>
                 )}
-                <Button type="button" variant="outline" size="sm" aria-expanded={panel === "link"} onClick={() => setPanel(panel === "link" ? null : "link")}>
+                <Button type="button" variant="outline" size="sm" className="h-11 px-2" aria-expanded={panel === "link"} onClick={() => setPanel(panel === "link" ? null : "link")}>
                     <Link2 className="h-4 w-4" /> Link a transaction
                 </Button>
             </div>
 
-            {panel === "splitwise" && (
-                <SplitwisePanel
-                    charges={[lineItem, ...linked].filter(charge => charge.amount > 0)}
-                    paybacks={[...linked, ...suggestions.map(suggestion => suggestion.lineItem)]}
-                    name={name}
-                    fileTotal={onSplit ? fileTotal : undefined}
-                    onClose={() => setPanel(null)}
-                    onCreated={(lineItemId, andFile) => {
-                        setPanel(null);
-                        if (!lineItemId) {
-                            showSuccessToast("It will appear after the next sync, ready to link", "Added to Splitwise");
-                            return;
-                        }
-                        // Linked even when filing along with it, so a failed file leaves it in place to retry
-                        onLink(lineItemId);
-                        onSplit?.(lineItemId, andFile);
-                        if (!andFile) showSuccessToast("Linked to this expense, so it counts only your share", "Added to Splitwise");
-                    }}
-                />
-            )}
-            {panel === "link" && <LinkPicker lineItem={lineItem} lineItems={lineItems} linkedIds={linkedIds} onLink={onLink} onClose={() => setPanel(null)} />}
+            {panel && <div ref={panelRef} className="scroll-mt-14">
+                {panel === "splitwise" && (
+                    <SplitwisePanel
+                        charges={[lineItem, ...linked].filter(charge => charge.amount > 0)}
+                        paybacks={[...linked, ...suggestions.map(suggestion => suggestion.lineItem)]}
+                        name={name}
+                        fileTotal={onSplit ? fileTotal : undefined}
+                        onClose={() => setPanel(null)}
+                        onCreated={(lineItemId, andFile) => {
+                            setPanel(null);
+                            if (!lineItemId) {
+                                showSuccessToast("It will appear after the next sync, ready to link", "Added to Splitwise");
+                                return;
+                            }
+                            // Linked even when filing along with it, so a failed file leaves it in place to retry
+                            onLink(lineItemId);
+                            onSplit?.(lineItemId, andFile);
+                            if (!andFile) showSuccessToast("Linked to this expense, so it counts only your share", "Added to Splitwise");
+                        }}
+                    />
+                )}
+                {panel === "link" && <LinkPicker lineItem={lineItem} lineItems={lineItems} linkedIds={linkedIds} onLink={onLink} onClose={() => setPanel(null)} />}
+            </div>}
 
             {linked.length > 0 && (
                 <ul aria-label="Linked transactions" className="divide-y rounded-lg border bg-[#F8FAFC]">

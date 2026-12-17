@@ -5,14 +5,12 @@ import { mockAxiosInstance, mockLineItem, render, screen, setViewportWidth, wait
 import { LineItemInterface, useUnfiledLineItems } from '../../hooks/useApi';
 import InboxPage from '../InboxPage';
 
-const mockRemoveUnfiled = jest.fn();
 jest.mock('../../hooks/useApi', () => ({
     ...jest.requireActual('../../hooks/useApi'),
     useUnfiledLineItems: jest.fn(),
-    useRemoveUnfiledLineItems: () => mockRemoveUnfiled,
 }));
 const mockUseUnfiled = useUnfiledLineItems as jest.Mock;
-jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock('sonner', () => ({ toast: { success: jest.fn(), custom: jest.fn(), dismiss: jest.fn(), error: jest.fn() } }));
 
 const DAY = 24 * 60 * 60;
 const dinner: LineItemInterface = {
@@ -39,7 +37,7 @@ describe('InboxPage', () => {
         mockUseUnfiled.mockReturnValue({ data: [dinner, payback, coffee], isPending: false, refetch: jest.fn() });
         mockAxiosInstance.post.mockImplementation(async (url: string) => url === 'api/event-hints/evaluate'
             ? { data: { data: { suggestion: null } } }
-            : { data: { id: 'evt_1', name: 'Dinner with Alex' } });
+            : { data: { data: { id: 'evt_1', name: 'Dinner with Alex', line_items: [dinner.id] } } });
         mockAxiosInstance.get.mockImplementation(async (url: string) => {
             if (url === 'api/categories') return { data: { data: [{ id: 'cat_dining', name: 'Dining' }, { id: 'cat_rent', name: 'Rent' }] } };
             if (url === 'api/monthly_breakdown') return { data: {} };
@@ -61,7 +59,7 @@ describe('InboxPage', () => {
             await userEvent.click(within(screen.getByRole('list', { name: 'Suggested links' })).getByRole('button', { name: 'Link' }));
             await userEvent.click(screen.getByRole('button', { name: 'File · $32.25' }));
 
-            await waitFor(() => expect(mockRemoveUnfiled).toHaveBeenCalledWith(['li_dinner', 'li_alex']));
+            await waitFor(() => expect(toast.custom).toHaveBeenCalled());
             expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/events', {
                 name: 'Dinner with Alex', category: 'Dining', line_items: ['li_dinner', 'li_alex'], is_duplicate_transaction: false, tags: [],
             });
@@ -102,7 +100,11 @@ describe('InboxPage', () => {
             await userEvent.click(await screen.findByRole('button', { name: 'Dining' }));
             await userEvent.click(screen.getByRole('button', { name: 'File · $64.50' }));
 
-            await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Filed', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })));
+            await waitFor(() => expect(toast.custom).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ duration: expect.any(Number) })));
+            const renderFiledToast = (toast.custom as jest.Mock).mock.calls[0][0];
+            const { container } = render(renderFiledToast('filed-toast'));
+            await userEvent.click(within(container).getByRole('button', { name: 'Undo' }));
+            await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith('filed-toast'));
         });
 
         describe('splitting on Splitwise and filing in one step', () => {
@@ -127,10 +129,12 @@ describe('InboxPage', () => {
             it('offers no Undo, since undoing would leave friends charged in Splitwise', async () => {
                 mockAxiosInstance.post.mockImplementation(async (url: string) => url === 'api/splitwise/expenses'
                     ? { data: { data: { id: 7, description: 'Nopa', line_item_id: 'li_split' } } }
-                    : { data: { id: 'evt_1' } });
+                    : { data: { data: { id: 'evt_1', line_items: [dinner.id] } } });
                 await splitAndFile();
 
-                await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Filed', expect.objectContaining({ action: undefined })));
+                await waitFor(() => expect(toast.custom).toHaveBeenCalled());
+                const { container } = render((toast.custom as jest.Mock).mock.calls[0][0]('split-toast'));
+                expect(within(container).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
                 expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/events', expect.objectContaining({ line_items: ['li_dinner', 'li_split'] }));
             });
 
@@ -167,7 +171,7 @@ describe('InboxPage', () => {
         it('linking transactions asks the rules about the group and offers what they suggest', async () => {
             mockAxiosInstance.post.mockImplementation(async (url: string) => url === 'api/event-hints/evaluate'
                 ? { data: { data: { suggestion: { name: 'Dinner split', category: 'Rent', source: 'event_hint', matched_hint_name: 'Shared dinners', matched_hint_id: 'eh_1' } } } }
-                : { data: { id: 'evt_1' } });
+                : { data: { data: { id: 'evt_1', line_items: [dinner.id] } } });
             render(<InboxPage />);
 
             await userEvent.click(await screen.findByRole('button', { name: 'Dining' }));
@@ -188,10 +192,11 @@ describe('InboxPage', () => {
             expect(screen.getByRole('heading', { level: 1, name: 'Blue Bottle' })).toBeInTheDocument();
         });
 
-        it('a transaction links to its details page, which comes back to the inbox', async () => {
+        it('a transaction opens its details without leaving the inbox', async () => {
             render(<InboxPage />);
 
-            expect(await screen.findByRole('link', { name: 'Transaction details' })).toHaveAttribute('href', '/line_items/li_dinner?returnTo=%2Finbox');
+            await userEvent.click(await screen.findByRole('button', { name: 'Transaction details' }));
+            expect(screen.getByRole('dialog', { name: 'Transaction details' })).toHaveTextContent('NOPA SAN FRANCISCO');
         });
 
         it('a cash transaction can be added from the inbox', async () => {
@@ -216,6 +221,26 @@ describe('InboxPage', () => {
     describe('on a phone', () => {
         beforeEach(() => setViewportWidth(390));
 
+        it('Spending dates include the whole last UTC day and can be cleared in one tap', async () => {
+            window.history.replaceState({}, '', '/inbox?from=2023-11-10&to=2023-11-14');
+            try {
+                mockUseUnfiled.mockReturnValue({ data: [
+                    { ...dinner, date: Date.parse('2023-11-14T23:59:59Z') / 1000 },
+                    { ...payback, date: Date.parse('2023-11-15T00:00:00Z') / 1000 },
+                    coffee,
+                ] });
+                render(<InboxPage />);
+
+                expect(screen.getByText('1 of 3')).toBeInTheDocument();
+                expect(screen.getByRole('button', { name: /^Nopa/ })).toBeVisible();
+                await userEvent.click(screen.getByRole('button', { name: /Clear dates/ }));
+                expect(screen.getByText('3 to file')).toBeVisible();
+                expect(window.location.search).toBe('');
+            } finally {
+                window.history.replaceState({}, '', '/');
+            }
+        });
+
         it('the inbox opens as a list, and a transaction opens over it with a way back', async () => {
             render(<InboxPage />);
 
@@ -227,6 +252,28 @@ describe('InboxPage', () => {
             expect(within(sheet).getByText('3 of 3')).toBeInTheDocument();
             await userEvent.click(within(sheet).getByRole('button', { name: 'Inbox' }));
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+
+        it('keeps the filing name while showing transaction notes and Splitwise actions in place', async () => {
+            const manual = { ...dinner, is_manual: true, notes: 'Reimbursed by work' };
+            mockUseUnfiled.mockReturnValue({ data: [manual], isPending: false, refetch: jest.fn() });
+            render(<InboxPage />);
+
+            await userEvent.click(screen.getByRole('button', { name: /^Nopa/ }));
+            const sheet = screen.getByRole('dialog', { name: 'Nopa' });
+            await userEvent.clear(within(sheet).getByRole('textbox', { name: 'Name' }));
+            await userEvent.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Work dinner');
+            expect(within(sheet).getByRole('button', { name: 'Split on Splitwise' })).toHaveAttribute('aria-expanded', 'false');
+            expect(within(sheet).getByRole('button', { name: 'Link a transaction' })).toHaveAttribute('aria-expanded', 'false');
+            expect(within(sheet).queryByLabelText('Splitwise description')).not.toBeInTheDocument();
+            await userEvent.click(within(sheet).getByRole('button', { name: 'Split on Splitwise' }));
+            expect(within(sheet).getByRole('button', { name: 'Split on Splitwise' })).toHaveAttribute('aria-expanded', 'true');
+            expect(within(sheet).getByLabelText('Splitwise description')).toBeInTheDocument();
+
+            await userEvent.click(within(sheet).getByRole('button', { name: 'Details' }));
+            expect(screen.getByText('Reimbursed by work')).toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', { name: 'Filing' }));
+            expect(within(sheet).getByRole('textbox', { name: 'Name' })).toHaveValue('Work dinner');
         });
     });
 

@@ -20,9 +20,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Body, H1 } from "@/components/ui/typography";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { useDeleteManualTransaction, useEvent, useLineItem, usePaymentMethods, useUpdateLineItem } from "../hooks/useApi";
+import { LineItemInterface, useDeleteManualTransaction, useEvent, useLineItem, usePaymentMethods, useUpdateLineItem } from "../hooks/useApi";
 import { Money } from "../components/Money";
 import { DateFormatter } from "../utils/formatters";
 import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
@@ -106,32 +106,6 @@ export default function LineItemDetailPage() {
     };
 
     const { data: lineItem, isLoading, error } = useLineItem(lineItemId);
-    const eventId = lineItem?.event_id || "";
-    const { data: assignedEvent, isLoading: isLoadingAssignedEvent, error: assignedEventError } = useEvent(eventId);
-    const { data: paymentMethods = [], isLoading: isLoadingPaymentMethods } = usePaymentMethods();
-    const updateLineItemMutation = useUpdateLineItem();
-    const deleteManualTransactionMutation = useDeleteManualTransaction();
-
-    const [isEditing, setIsEditing] = useState(false);
-    const [date, setDate] = useState("");
-    const [responsibleParty, setResponsibleParty] = useState("");
-    const [description, setDescription] = useState("");
-    const [amount, setAmount] = useState("");
-    const [paymentMethodId, setPaymentMethodId] = useState("");
-    const [notes, setNotes] = useState("");
-    const [showMoreActions, setShowMoreActions] = useState(false);
-    const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-    const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
-
-    useEffect(() => {
-        if (!lineItem) return;
-        setDate(dateInputValue(lineItem.date));
-        setResponsibleParty(lineItem.responsible_party || "");
-        setDescription(lineItem.description || "");
-        setAmount(String(lineItem.amount ?? 0));
-        setPaymentMethodId(lineItem.payment_method_id || "");
-        setNotes(lineItem.notes || "");
-    }, [lineItem]);
 
     if (isLoading) {
         return (
@@ -162,6 +136,31 @@ export default function LineItemDetailPage() {
         );
     }
 
+    return <TransactionDetails key={lineItemId} lineItem={lineItem} backLabel={backLabel} goBack={goBack} onDeleted={() => navigate(backPath)} />;
+}
+
+interface TransactionDetailsProps {
+    lineItem: LineItemInterface;
+    backLabel: string;
+    goBack: () => void;
+    onDeleted: () => void;
+}
+
+export function TransactionDetails({ lineItem, backLabel, goBack, onDeleted }: TransactionDetailsProps) {
+    const { data: assignedEvent, isLoading: isLoadingAssignedEvent, error: assignedEventError } = useEvent(lineItem.event_id || "");
+    const { data: paymentMethods = [], isLoading: isLoadingPaymentMethods } = usePaymentMethods();
+    const updateLineItemMutation = useUpdateLineItem();
+    const deleteManualTransactionMutation = useDeleteManualTransaction();
+    const [isEditing, setIsEditing] = useState(false);
+    const [date, setDate] = useState(dateInputValue(lineItem.date));
+    const [responsibleParty, setResponsibleParty] = useState(lineItem.responsible_party || "");
+    const [description, setDescription] = useState(lineItem.description);
+    const [amount, setAmount] = useState(String(lineItem.amount));
+    const [paymentMethodId, setPaymentMethodId] = useState(lineItem.payment_method_id);
+    const [notes, setNotes] = useState(lineItem.notes || "");
+    const [showMoreActions, setShowMoreActions] = useState(false);
+    const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+    const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
     const isManual = !!lineItem.is_manual;
     const sourceLabel = lineItem.source_label || (isManual ? "Manual" : "Unknown");
     const isAssigned = !!lineItem.event_id;
@@ -221,7 +220,7 @@ export default function LineItemDetailPage() {
         deleteManualTransactionMutation.mutate(lineItem.transaction_id, {
             onSuccess: () => {
                 showSuccessToast(lineItem.description, "Deleted Line Item");
-                navigate(backPath);
+                onDeleted();
             },
             onError: (mutationError) => {
                 showErrorToast(mutationError);

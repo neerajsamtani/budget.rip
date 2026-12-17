@@ -145,7 +145,7 @@ test('the year view totals the year and draws its charts', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('radio', { name: 'Year' }).click()
 
-  await expect(page.getByText(`Spent in ${new Date().getFullYear()} so far`)).toBeVisible()
+  await expect(page.getByText(`Filed spending in ${new Date().getFullYear()} so far`)).toBeVisible()
   await expect(page.getByRole('region', { name: 'Month by month' }).locator('.recharts-surface')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Year over year' }).locator('.recharts-surface')).toBeVisible()
 })

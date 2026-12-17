@@ -149,6 +149,16 @@
     font-family: var(--font-inter);
   }
 
+  /* Keep the next form scrollable above Undo and the fixed filing controls. */
+  body:has([data-filing-toast]) .mobile-filing-fields {
+    margin-bottom: 4.5rem;
+  }
+  @media (min-width: 601px) {
+    body:has([data-filing-toast]) .mobile-filing-fields {
+      margin-bottom: 5.5rem;
+    }
+  }
+
   /* Safe area support for notched devices */
   .safe-area-bottom {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));

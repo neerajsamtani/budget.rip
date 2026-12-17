@@ -4,29 +4,31 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { TransactionDetails } from "./LineItemDetailPage";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useCategoryColor } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
 import { Banknote, CheckCircle2, ChevronLeft, CreditCard, LucideIcon, Plus, Search, Send, SlidersHorizontal, Users } from "lucide-react";
 import { DateTime } from "luxon";
 import React, { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import CreateManualTransactionModal from "../components/CreateManualTransactionModal";
 import { SplitAndLink } from "../components/inbox/SplitAndLink";
 import PaymentMethodFilter from "../components/PaymentMethodFilter";
 import { Money } from "../components/Money";
+import InboxFilingList from "../components/inbox/InboxFilingList";
 import { SyncButton } from "../components/SyncButton";
 import {
-    LineItemInterface, useAcceptEventSuggestion, useCategories, useCreateEvent, useCreateEventHint, useDeleteEvent, useEvaluateEventHints, useEvents,
-    useRemoveUnfiledLineItems, useTags, useUnfiledLineItems
+    LineItemInterface, useAcceptEventSuggestion, useCategories, useCreateEvent, useCreateEventHint, useDeleteEvent, useEvaluateEventHints, useRecentCategoryCounts,
+    useTags, useUnfiledLineItems
 } from "../hooks/useApi";
 import { Tag, TagsField } from "../components/TagsField";
 import { calculateEventTotal } from "../utils/eventHelpers";
-import { DateFormatter, groupByDay } from "../utils/formatters";
-import defaultNameCleanup, { formatSuggestionSource, transactionText } from "../utils/stringHelpers";
-import { showErrorToast, showSuccessToast } from "../utils/toast-helpers";
-
-const DayFormatter = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+import { DateFormatter } from "../utils/formatters";
+import defaultNameCleanup, { filterTransactions, formatSuggestionSource, transactionText } from "../utils/stringHelpers";
+import { showErrorToast } from "../utils/toast-helpers";
+import { showFiledToast } from "../utils/filingToast";
 
 // Where the money moved says more at a glance than the merchant's initial would
 const SOURCE_ICONS: Record<string, LucideIcon> = { stripe_api: CreditCard, venmo_api: Send, splitwise_api: Users, manual: Banknote };
@@ -45,53 +47,7 @@ function sourceLine(lineItem: LineItemInterface) {
 }
 
 function InboxList({ lineItems, selectedId, onSelect }: { lineItems: LineItemInterface[]; selectedId?: string; onSelect: (id: string) => void }) {
-    const categoryColor = useCategoryColor();
-    const days = useMemo(() => groupByDay(lineItems, DayFormatter), [lineItems]);
-
-    return (
-        <div>
-            {days.map(([day, items]) => (
-                <section key={day} aria-label={day}>
-                    <h2 className="sticky top-0 z-10 bg-white/95 px-4 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">{day}</h2>
-                    <ul>
-                        {items.map(lineItem => {
-                            const { title } = transactionText(lineItem);
-                            const suggested = lineItem.event_suggestion?.category;
-                            const selected = lineItem.id === selectedId;
-                            return (
-                                <li key={lineItem.id}>
-                                    <button
-                                        type="button"
-                                        onClick={() => onSelect(lineItem.id)}
-                                        aria-current={selected || undefined}
-                                        className={cn(
-                                            "flex min-h-14 w-full items-center gap-3 border-l-2 px-4 py-2.5 text-left transition-colors active:bg-gray-100",
-                                            selected ? "border-primary bg-primary-light/70" : "border-transparent hover:bg-gray-50"
-                                        )}
-                                    >
-                                        <SourceIcon source={lineItem.source} />
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block truncate font-medium text-foreground">{title}</span>
-                                            <span className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
-                                                {suggested && (
-                                                    <>
-                                                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: categoryColor(suggested) }} />
-                                                        {suggested}? ·
-                                                    </>
-                                                )}
-                                                <span className="truncate">{sourceLine(lineItem)}</span>
-                                            </span>
-                                        </span>
-                                        <Money amount={lineItem.amount} className="font-medium text-foreground" />
-                                    </button>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </section>
-            ))}
-        </div>
-    );
+    return <InboxFilingList lineItems={lineItems} selectedId={selectedId} onSelect={onSelect} renderSource={source => <SourceIcon source={source} />} sourceLine={sourceLine} />;
 }
 
 interface FileFormProps {
@@ -115,20 +71,15 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     const [isDuplicate, setIsDuplicate] = useState(false);
     const [splitOpen, setSplitOpen] = useState(false);
     const [splitIds, setSplitIds] = useState<string[]>([]);
+    const [detailsOpen, setDetailsOpen] = useState(false);
     const { data: existingTags = [], isLoading: tagsLoading } = useTags();
     const { data: categories = [] } = useCategories();
-    // Filed in the last 90 days, to put the categories you use most often first (day-rounded so the query is shared)
-    const [recentStart, recentEnd] = useMemo(() => {
-        const today = DateTime.utc().startOf("day");
-        return [today.minus({ days: 90 }).toUnixInteger(), today.endOf("day").toUnixInteger()];
-    }, []);
-    const { data: recentEvents = [] } = useEvents(recentStart, recentEnd);
+    const recentCounts = useRecentCategoryCounts();
     const categoryColor = useCategoryColor();
     const createEvent = useCreateEvent();
     const acceptSuggestion = useAcceptEventSuggestion();
     const createHint = useCreateEventHint();
     const deleteEvent = useDeleteEvent();
-    const removeUnfiled = useRemoveUnfiledLineItems();
     const { refetch } = useUnfiledLineItems();
 
     // A transaction linked straight after creating it in Splitwise is not in the list until the refetch lands
@@ -143,11 +94,11 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
 
     // The suggested category first, then the ones you spend the most in, so most transactions need one tap
     const quickCategories = useMemo(() => {
-        const uses = (categoryName: string) => recentEvents.filter(event => event.category === categoryName).length;
+        const uses = (categoryName: string) => recentCounts.get(categoryName) ?? 0;
         const ranked = [...categories].sort((a, b) => uses(b.name) - uses(a.name));
         const suggested = ranked.find(option => option.id === suggestion?.category_id);
         return [...(suggested ? [suggested] : []), ...ranked.filter(option => option !== suggested)].slice(0, 5);
-    }, [categories, recentEvents, suggestion?.category_id]);
+    }, [categories, recentCounts, suggestion?.category_id]);
     const otherCategories = categories.filter(option => !quickCategories.includes(option));
     const otherSelected = otherCategories.some(option => option.id === categoryId);
 
@@ -174,30 +125,43 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                     is_duplicate_transaction: isDuplicate && linked.length > 0,
                     tags: tags.map(tag => tag.text),
                 });
-            if (makeRule) {
-                await createHint.mutateAsync({
-                    name: merchant,
-                    cel_expression: `responsible_party == ${JSON.stringify(merchant)}`,
-                    prefill_name: name.trim(),
-                    prefill_category_id: category.id,
-                });
-            }
             onDone(lineItemIds);
-            removeUnfiled(lineItemIds);
-            showSuccessToast(`${name.trim()} · ${category.name}${makeRule ? " · rule saved" : ""}`, "Filed", includesSplit ? undefined : {
-                label: "Undo",
-                onClick: () => deleteEvent.mutateAsync(event.id).then(() => refetch(), showErrorToast),
+            let ruleSaved = false;
+            if (makeRule) {
+                try {
+                    await createHint.mutateAsync({
+                        name: merchant,
+                        cel_expression: `responsible_party == ${JSON.stringify(merchant)}`,
+                        prefill_name: name.trim(),
+                        prefill_category_id: category.id,
+                    });
+                    ruleSaved = true;
+                } catch (error) {
+                    showErrorToast(error, "Expense filed, but the rule wasn’t saved");
+                }
+            }
+            const description = `${name.trim()} · ${category.name}${ruleSaved ? " · rule saved" : ""}`;
+            showFiledToast(description, includesSplit ? undefined : () => {
+                void deleteEvent.mutateAsync(event.id).then(() => refetch(), showErrorToast);
             });
         } catch (error) {
             showErrorToast(error, splitId ? "Added to Splitwise and linked, but not filed" : "Error");
         }
     };
 
-    // Notes, and editing or deleting a manual transaction, live on the transaction's own page
-    const detailsLink = (
-        <Link to={`/line_items/${lineItem.id}?returnTo=${encodeURIComponent("/inbox")}`} className="text-sm text-primary">
-            Transaction details
-        </Link>
+    // Keep the filing form (including any split in progress) mounted behind the transaction.
+    const details = (
+        <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
+            <DialogTrigger asChild>
+                <button type="button" className="min-h-11 text-sm font-medium text-primary hover:underline">
+                    {mobile ? "Details" : "Transaction details"}
+                </button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain p-0 sm:max-w-2xl" aria-describedby={undefined}>
+                <DialogTitle className="sr-only">Transaction details</DialogTitle>
+                <TransactionDetails lineItem={lineItem} backLabel="Filing" goBack={() => setDetailsOpen(false)} onDeleted={() => onDone([lineItem.id])} />
+            </DialogContent>
+        </Dialog>
     );
 
     const canFile = !!category && !!name.trim() && !isPending;
@@ -216,20 +180,19 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
             className="flex h-full min-h-0 flex-col"
             onSubmit={event => {
                 event.preventDefault();
-                void file();
+                if (canFile && !splitOpen && !detailsOpen) void file();
             }}
         >
             {/* relative: Radix checkboxes render an absolutely positioned hidden input, which would otherwise escape this scroll area and make the whole page scroll */}
-            <div className={cn("relative min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain", mobile ? "px-4 py-5" : "px-8 py-6")}>
+            <div className={cn("relative min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain", mobile ? "mobile-filing-fields space-y-5 px-4 py-4" : "px-8 py-6")}>
                 {mobile ? (
-                    <div className="flex flex-col items-center gap-1 text-center">
-                        <h1 className="text-lg font-semibold text-foreground">{title}</h1>
-                        <Money amount={lineItem.amount} className="text-4xl font-semibold tracking-tight text-foreground" />
-                        <p className="text-sm text-muted-foreground">
-                            {DateFormatter.format(lineItem.date * 1000)} · {lineItem.payment_method}
-                            {detail && <span className="block truncate">{detail}</span>}
+                    <div className="flex items-center gap-3">
+                        <Money amount={lineItem.amount} className="shrink-0 text-2xl font-semibold text-foreground" />
+                        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                            <span className="block">{DateFormatter.format(lineItem.date * 1000)}</span>
+                            <span className="block truncate">{lineItem.payment_method}</span>
                         </p>
-                        {detailsLink}
+                        {details}
                     </div>
                 ) : (
                     <div className="flex items-start gap-4">
@@ -239,7 +202,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                             <p className="mt-0.5 text-sm text-muted-foreground">
                                 {DateFormatter.format(lineItem.date * 1000)} · {lineItem.payment_method}{detail ? ` · ${detail}` : ""}
                             </p>
-                            {detailsLink}
+                            {details}
                         </div>
                         <Money amount={lineItem.amount} className="text-2xl font-semibold text-foreground" />
                     </div>
@@ -252,7 +215,6 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
 
                 <fieldset className="space-y-2">
                     <legend className="mb-2 text-sm text-muted-foreground">Category</legend>
-                    {/* One swipeable row on phones keeps the form short; wider screens wrap */}
                     <div className="flex flex-wrap gap-2">
                         {quickCategories.map(option => (
                             <button
@@ -388,6 +350,10 @@ function AllCaughtUp({ onAdd }: { onAdd: () => void }) {
     );
 }
 
+function dateParam(value: string | null) {
+    return value && DateTime.fromISO(value, { zone: "utc" }).toISODate() === value ? value : "";
+}
+
 export default function InboxPage() {
     const { data: allLineItems = [], isPending, error, refetch } = useUnfiledLineItems();
     const isDesktop = useMediaQuery("(min-width: 64rem)");
@@ -398,26 +364,28 @@ export default function InboxPage() {
     const [search, setSearch] = useState("");
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState("All");
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
+    const [params, setParams] = useSearchParams();
+    const startDate = dateParam(params.get("from"));
+    const endDate = dateParam(params.get("to"));
+    const setDates = (from: string, to: string) => {
+        const next = new URLSearchParams(params);
+        if (from) next.set("from", from);
+        else next.delete("from");
+        if (to) next.set("to", to);
+        else next.delete("to");
+        setParams(next, { replace: true });
+    };
 
     const filterCount = [paymentMethod !== "All", !!startDate, !!endDate].filter(Boolean).length;
     const clearFilters = () => {
         setSearch("");
         setPaymentMethod("All");
-        setStartDate("");
-        setEndDate("");
+        setDates("", "");
     };
-    const lineItems = useMemo(() => {
-        const words = search.trim().toLowerCase();
-        return allLineItems.filter(lineItem => {
-            const date = DateTime.fromSeconds(lineItem.date, { zone: "utc" }).toISODate() ?? "";
-            return (!words || [lineItem.description, lineItem.responsible_party, Math.abs(lineItem.amount).toFixed(2)].some(field => field?.toLowerCase().includes(words)))
-                && (paymentMethod === "All" || lineItem.payment_method === paymentMethod)
-                && (!startDate || date >= startDate)
-                && (!endDate || date <= endDate);
-        });
-    }, [allLineItems, search, paymentMethod, startDate, endDate]);
+    const lineItems = useMemo(
+        () => filterTransactions(allLineItems, { search, paymentMethod, startDate, endDate }),
+        [allLineItems, search, paymentMethod, startDate, endDate]
+    );
 
     const index = Math.max(0, lineItems.findIndex(lineItem => lineItem.id === selectedId));
     const current = lineItems[index];
@@ -467,17 +435,25 @@ export default function InboxPage() {
                     {filterCount > 0 ? `Filters (${filterCount})` : "Filters"}
                 </Button>
             </div>
+            {!filtersOpen && (startDate || endDate) && (
+                <button type="button" className="min-h-11 text-sm font-medium text-primary" onClick={() => setDates("", "")}>
+                    {startDate && DateFormatter.format(Date.parse(startDate))}
+                    {startDate && endDate ? " – " : startDate ? " onwards" : "Through "}
+                    {endDate && DateFormatter.format(Date.parse(endDate))}
+                    <span className="ml-2 underline">Clear dates</span>
+                </button>
+            )}
             {filtersOpen && (
                 <div className="space-y-3 rounded-lg border p-3">
                     <PaymentMethodFilter paymentMethod={paymentMethod} setPaymentMethod={setPaymentMethod} />
                     <div className="grid grid-cols-2 gap-2">
                         <div className="space-y-1">
                             <Label htmlFor="inbox-start-date" className="text-sm">From</Label>
-                            <Input id="inbox-start-date" type="date" value={startDate} onChange={event => setStartDate(event.target.value)} className="h-10 text-base" />
+                            <Input id="inbox-start-date" type="date" value={startDate} onChange={event => setDates(event.target.value, endDate)} className="h-10 text-base" />
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="inbox-end-date" className="text-sm">To</Label>
-                            <Input id="inbox-end-date" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} className="h-10 text-base" />
+                            <Input id="inbox-end-date" type="date" value={endDate} onChange={event => setDates(startDate, event.target.value)} className="h-10 text-base" />
                         </div>
                     </div>
                     <Button type="button" variant="ghost" size="sm" onClick={clearFilters} disabled={!search && filterCount === 0}>Clear filters</Button>

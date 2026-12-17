@@ -92,6 +92,20 @@ def seed() -> None:
             )
         )
 
+        # Multiple recent rides let the Inbox exercise grouped review of a recurring rule.
+        transit = db.query(Category).filter_by(user_id=SANDBOX_USER_ID, name="Transit").one()
+        db.add(
+            EventHint(
+                id=generate_id("eh"),
+                user_id=SANDBOX_USER_ID,
+                name="Uber rides",
+                cel_expression='responsible_party == "Uber"',
+                prefill_name="Uber",
+                prefill_category_id=transit.id,
+                display_order=1,
+            )
+        )
+
     # Transactions with the same event on the same day, like a dinner and a friend's payback for it, are one event
     events: dict[tuple, list[str]] = {}
     for line_item_id, date, source_id in reviewed:
