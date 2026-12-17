@@ -389,6 +389,40 @@ def delete_transactions_for_removed_sources(db_session, source: str, source_ids:
     return deleted_count
 
 
+def payment_method_names_by_account_id(db_session) -> Dict[str, str]:
+    """Map each bank account ID, current or historical, to the name of its payment method."""
+    names = {}
+    for pm in db_session.query(PaymentMethod).filter(PaymentMethod.external_id.isnot(None)):
+        for account_id in [pm.external_id, *(pm.aliases or [])]:
+            names[account_id] = pm.name
+    return names
+
+
+def _create_missing_payment_methods(db_session, account_dicts: List[Dict[str, Any]]) -> None:
+    """Give each new bank account a payment method, so its line items aren't filed under Unknown."""
+    linked_account_ids = set(payment_method_names_by_account_id(db_session))
+    taken_names = {name for (name,) in db_session.query(PaymentMethod.name)}
+    for acc in account_dicts:
+        account_id = acc.get("id")
+        if not account_id or account_id in linked_account_ids:
+            continue
+        name = acc.get("display_name", "")
+        # Names are unique, and different banks reuse generic names like "Individual"
+        if name in taken_names:
+            name = f"{acc.get('institution_name', '')} {name}"
+        db_session.add(
+            PaymentMethod(
+                id=generate_id("pm"),
+                name=name,
+                type="credit" if acc.get("category") == "credit" else "bank",
+                external_id=account_id,
+                is_active=True,
+            )
+        )
+        linked_account_ids.add(account_id)
+        taken_names.add(name)
+
+
 def bulk_upsert_bank_accounts(db_session, accounts_data: List[Any]) -> int:
     """
     Bulk upsert bank accounts to PostgreSQL.
@@ -408,6 +442,8 @@ def bulk_upsert_bank_accounts(db_session, accounts_data: List[Any]) -> int:
 
     if not account_ids:
         return 0
+
+    _create_missing_payment_methods(db_session, account_dicts)
 
     existing = db_session.query(BankAccount.id).filter(BankAccount.id.in_(account_ids)).all()
     existing_ids = {row[0] for row in existing}

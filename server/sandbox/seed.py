@@ -30,7 +30,6 @@ from utils.pg_event_operations import upsert_event
 SANDBOX_USER_ID = "user_sandbox"
 SANDBOX_EMAIL = "sandbox@budgit.local"
 SANDBOX_PASSWORD = "sandbox-password"
-PAYMENT_METHOD_TYPE_BY_ACCOUNT_CATEGORY = {"cash": "bank", "credit": "credit"}
 
 
 def reset_database() -> None:
@@ -63,10 +62,8 @@ def seed() -> None:
         }
     )
     with SessionLocal.begin() as db:
-        payment_methods = [("Venmo", "venmo"), ("Splitwise", "splitwise"), ("Cash", "cash")] + [
-            (account["display_name"], PAYMENT_METHOD_TYPE_BY_ACCOUNT_CATEGORY[account["category"]])
-            for account in data.BANK_ACCOUNTS
-        ]
+        # Bank account payment methods are created by bulk_upsert_bank_accounts
+        payment_methods = [("Venmo", "venmo"), ("Splitwise", "splitwise"), ("Cash", "cash")]
         existing = {name for (name,) in db.query(PaymentMethod.name).all()}
         for name, payment_type in payment_methods:
             if name not in existing:

@@ -709,6 +709,88 @@ class TestStripeFunctions:
             stripe_to_line_items()
 
 
+def _payment_method_name_of_stripe_line_item(transaction_id: str) -> str:
+    from models.database import SessionLocal
+    from models.sql_models import LineItem, Transaction
+
+    with SessionLocal() as db:
+        line_item = db.query(LineItem).join(Transaction).filter(Transaction.source_id == transaction_id).one()
+        return line_item.payment_method.name
+
+
+class TestStripeLineItemPaymentMethods:
+    def _store(self, accounts, transactions, payment_methods=()):
+        from models.database import SessionLocal
+        from models.sql_models import PaymentMethod
+        from utils.pg_bulk_ops import bulk_upsert_bank_accounts, bulk_upsert_transactions
+
+        with SessionLocal.begin() as db:
+            db.add_all(PaymentMethod(is_active=True, **pm) for pm in payment_methods)
+            db.flush()
+            bulk_upsert_bank_accounts(db, accounts)
+            bulk_upsert_transactions(db, transactions, source="stripe_api")
+        stripe_to_line_items()
+
+    def _transaction(self, transaction_id, account_id):
+        return {
+            "id": transaction_id,
+            "account": account_id,
+            "amount": -5000,
+            "description": "Test transaction",
+            "status": "posted",
+            "transacted_at": 1673778600,
+        }
+
+    def test_line_items_use_the_payment_method_linked_to_their_account_even_after_a_rename(self, flask_app):
+        account = {"id": "fca_brokerage", "institution_name": "Robinhood", "display_name": "Robinhood individual"}
+        pm = {"id": "pm_brokerage", "name": "Brokerage", "type": "bank", "external_id": "fca_brokerage"}
+
+        self._store([account], [self._transaction("fctxn_1", "fca_brokerage")], [pm])
+
+        assert _payment_method_name_of_stripe_line_item("fctxn_1") == "Brokerage"
+
+    def test_line_items_use_the_payment_method_that_lists_their_account_as_an_alias(self, flask_app):
+        account = {"id": "fca_new", "institution_name": "Bank", "display_name": "Savings"}
+        pm = {"id": "pm_savings", "name": "My Savings", "type": "bank", "external_id": "fca_old", "aliases": ["fca_new"]}
+
+        self._store([account], [self._transaction("fctxn_1", "fca_new")], [pm])
+
+        assert _payment_method_name_of_stripe_line_item("fctxn_1") == "My Savings"
+
+    def test_storing_a_new_account_creates_its_payment_method_once(self, flask_app):
+        from models.database import SessionLocal
+        from models.sql_models import PaymentMethod
+        from utils.pg_bulk_ops import bulk_upsert_bank_accounts
+
+        account = {
+            "id": "fca_card",
+            "category": "credit",
+            "institution_name": "Robinhood",
+            "display_name": "Robinhood Credit Card **8853",
+        }
+        self._store([account], [self._transaction("fctxn_1", "fca_card")])
+        with SessionLocal.begin() as db:
+            bulk_upsert_bank_accounts(db, [account])
+
+        assert _payment_method_name_of_stripe_line_item("fctxn_1") == "Robinhood Credit Card **8853"
+        with SessionLocal() as db:
+            pms = db.query(PaymentMethod).filter_by(external_id="fca_card").all()
+            assert [(pm.name, pm.type, pm.is_active) for pm in pms] == [("Robinhood Credit Card **8853", "credit", True)]
+
+    def test_a_new_account_named_like_another_payment_method_gets_its_institution_prefixed(self, flask_app):
+        account = {
+            "id": "fca_individual",
+            "category": "investment",
+            "institution_name": "Robinhood",
+            "display_name": "Individual",
+        }
+        pm = {"id": "pm_individual", "name": "Individual", "type": "bank", "external_id": "fca_fidelity"}
+
+        self._store([account], [self._transaction("fctxn_1", "fca_individual")], [pm])
+
+        assert _payment_method_name_of_stripe_line_item("fctxn_1") == "Robinhood Individual"
+
+
 class TestBulkUpsertBankAccounts:
     """Unit tests for bulk_upsert_bank_accounts"""
 
