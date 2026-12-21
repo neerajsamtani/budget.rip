@@ -259,7 +259,7 @@ def get_connected_accounts_api():
         }
     )
     # stripe
-    bank_accounts: List[Dict[str, Any]] = get_all_bank_accounts(None)
+    bank_accounts: List[Dict[str, Any]] = get_all_bank_accounts({"current": True})
     connected_accounts.append({"stripe": bank_accounts})
     return {"data": connected_accounts}
 

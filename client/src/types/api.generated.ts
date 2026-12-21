@@ -829,6 +829,15 @@ export interface paths {
                 };
             };
             responses: {
+                /** @description Choose accounts to replace before saving */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BankAccountListResponse"];
+                    };
+                };
                 /** @description Successful response */
                 201: {
                     headers: {
@@ -3228,6 +3237,13 @@ export interface components {
             /** Data */
             data: components["schemas"]["LineItemListResponse.LineItemOut"][];
         };
+        /** AccountChoice */
+        "BankAccountListResponse.AccountChoice": {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
         /** BankAccountOut */
         "BankAccountListResponse.BankAccountOut": {
             /** Id */
@@ -3248,6 +3264,13 @@ export interface components {
         };
         /** BankAccountListResponse */
         BankAccountListResponse: {
+            /**
+             * Choices
+             * @default {}
+             */
+            choices?: {
+                [key: string]: components["schemas"]["BankAccountListResponse.AccountChoice"][];
+            };
             /** Data */
             data: components["schemas"]["BankAccountListResponse.BankAccountOut"][];
         };
@@ -3275,6 +3298,21 @@ export interface components {
              * @default active
              */
             status?: string;
+            /**
+             * Category
+             * @default null
+             */
+            category?: string | null;
+            /**
+             * Subcategory
+             * @default null
+             */
+            subcategory?: string | null;
+            /**
+             * Replaces
+             * @default null
+             */
+            replaces?: string | null;
         };
         /** BankAccountsIn */
         BankAccountsIn: components["schemas"]["BankAccountsIn.BankAccountIn"][];

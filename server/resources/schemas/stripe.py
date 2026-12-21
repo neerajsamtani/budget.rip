@@ -18,13 +18,22 @@ class BankAccountIn(BaseModel):
     display_name: str | None = None
     last4: str | None = None
     status: str = "active"
+    category: str | None = None
+    subcategory: str | None = None
+    replaces: str | None = None  # Previous account ID, or "new" to keep separate
 
 
 class BankAccountsIn(RootModel[list[BankAccountIn]]):
     pass
 
 
+class AccountChoice(BaseModel):
+    id: str
+    label: str
+
+
 class BankAccountListResponse(BaseModel):
+    choices: dict[str, list[AccountChoice]] = {}
     data: list[BankAccountOut]
 
 

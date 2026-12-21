@@ -455,6 +455,21 @@ export function useRefreshAccount(): UseMutationResult<void, Error, RefreshAccou
   });
 }
 
+export function useSaveBankAccounts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (accounts: Schemas['BankAccountsIn']) => {
+      const response = await axiosInstance.post<Schemas['BankAccountListResponse']>('api/create_accounts', accounts);
+      return response.data.choices;
+    },
+    onSuccess: (choices) => {
+      if (!choices || !Object.keys(choices).length) {
+        invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'paymentMethods']);
+      }
+    },
+  });
+}
+
 export function useSubscribeToAccount(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
 

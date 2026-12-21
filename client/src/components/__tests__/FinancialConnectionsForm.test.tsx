@@ -311,6 +311,23 @@ describe('FinancialConnectionsForm', () => {
         });
     });
 
+    it('a possible match can be kept separate before accounts become available for subscription', async () => {
+        mockAxiosInstance.post.mockResolvedValueOnce({ data: {
+            data: [], choices: { acc_123: [{ id: 'previous', label: 'Example savings' }] }
+        } });
+        render(<FinancialConnectionsForm fcsess_secret={mockFcsessSecret} setStripeAccounts={mockSetStripeAccounts} />);
+        await userEvent.click(screen.getByRole('button', { name: /connect your bank/i }));
+        const save = await screen.findByRole('button', { name: 'Save accounts' });
+        expect(save).toBeDisabled();
+        expect(mockSetStripeAccounts).not.toHaveBeenCalled();
+        await userEvent.selectOptions(screen.getByRole('combobox'), 'new');
+        await userEvent.click(save);
+        await waitFor(() => expect(mockSetStripeAccounts).toHaveBeenCalledWith(mockAccounts));
+        expect(mockAxiosInstance.post).toHaveBeenLastCalledWith('api/create_accounts', [
+            { ...mockAccounts[0], replaces: 'new' }, mockAccounts[1],
+        ]);
+    });
+
     describe('Error Handling', () => {
         it('error toast is shown when stripe returns error', async () => {
             const mockError = {
