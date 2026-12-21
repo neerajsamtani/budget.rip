@@ -111,9 +111,18 @@ class FakeStripeHTTPClient(stripe.HTTPClient):
 
     def _respond(self, path, query):
         accounts = {account["id"]: account for account in data.BANK_ACCOUNTS}
+        replacement = "fca_sandbox_replacement"
+        original = "fca_sandbox_checking"
+        accounts[replacement] = {**accounts[original], "id": replacement, "display_name": "Everyday Checking"}
         if path == "/v1/financial_connections/transactions":
             account_id = query["account"][0]
             transactions = [t for t in data.STRIPE_TRANSACTIONS if t["account"] == account_id]
+            if account_id == replacement:
+                transactions = [
+                    {**t, "account": replacement, "id": "replacement_" + t["id"], "description": "Updated description"}
+                    for t in data.STRIPE_TRANSACTIONS
+                    if t["account"] == original
+                ]
             return {"object": "list", "url": path, "has_more": False, "data": transactions}
         match = re.fullmatch(r"/v1/financial_connections/accounts/([^/]+)(/inferred_balances|/subscribe)?", path)
         if not match or match[1] not in accounts:
@@ -121,7 +130,7 @@ class FakeStripeHTTPClient(stripe.HTTPClient):
         if match[2] == "/inferred_balances":
             balance = {
                 "as_of": data.STRIPE_TRANSACTIONS[0]["transacted_at"],
-                "current": {"usd": data.BALANCES_IN_CENTS[match[1]]},
+                "current": {"usd": data.BALANCES_IN_CENTS[original if match[1] == replacement else match[1]]},
             }
             return {"object": "list", "url": path, "has_more": False, "data": [balance]}
         return {**accounts[match[1]], "transaction_refresh": {"status": "succeeded"}}

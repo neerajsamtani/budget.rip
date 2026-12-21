@@ -348,11 +348,14 @@ def get_all_bank_accounts(
 ) -> List[Dict[str, Any]]:
     """Get bank accounts from PostgreSQL"""
     from models.database import SessionLocal
-    from models.sql_models import BankAccount
+    from models.sql_models import BankAccount, PaymentMethod
 
     with SessionLocal.begin() as db:
         query = db.query(BankAccount)
 
+        if filters and filters.get("current"):
+            historical = {key for (aliases,) in db.query(PaymentMethod.aliases) for key in aliases or []}
+            query = query.filter(BankAccount.id.notin_(historical))
         if filters and "status" in filters:
             query = query.filter(BankAccount.status == filters["status"])
 

@@ -406,10 +406,16 @@ def _create_missing_payment_methods(db_session, account_dicts: List[Dict[str, An
         account_id = acc.get("id")
         if not account_id or account_id in linked_account_ids:
             continue
-        name = acc.get("display_name", "")
+        name = (acc.get("display_name") or acc.get("institution_name") or "Bank account")[:100]
         # Names are unique, and different banks reuse generic names like "Individual"
         if name in taken_names:
-            name = f"{acc.get('institution_name', '')} {name}"
+            base = f"{acc.get('institution_name', '')} {name}"[:100]
+            name = base
+            number = 2
+            while name in taken_names:
+                suffix = f" ({number})"
+                name = base[: 100 - len(suffix)] + suffix
+                number += 1
         db_session.add(
             PaymentMethod(
                 id=generate_id("pm"),
@@ -458,12 +464,15 @@ def bulk_upsert_bank_accounts(db_session, accounts_data: List[Any]) -> int:
         account_data = {
             "id": account_id,
             "institution_name": acc_dict.get("institution_name", ""),
-            "display_name": acc_dict.get("display_name", ""),
+            "display_name": acc_dict.get("display_name") or "",
             "last4": acc_dict.get("last4") or "",
             "status": acc_dict.get("status", "active"),
             "can_relink": acc_dict.get("can_relink", True),
         }
 
+        for key in ("category", "subcategory"):
+            if acc_dict.get(key):
+                account_data[key] = acc_dict[key]
         if "currency" in acc_dict:
             account_data["currency"] = acc_dict["currency"]
         if "latest_balance" in acc_dict:

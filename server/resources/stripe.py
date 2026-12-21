@@ -36,9 +36,9 @@ from utils.event_suggestions import generate_event_suggestions
 from utils.pg_bulk_ops import (
     bulk_upsert_bank_accounts,
     bulk_upsert_line_items,
-    bulk_upsert_transactions,
     payment_method_names_by_account_id,
 )
+from utils.stripe_reconnect import connect_accounts, import_posted
 
 logger = logging.getLogger(__name__)
 
@@ -103,11 +103,9 @@ def refresh_account_balances(account_ids: Optional[List[str]] = None) -> int:
     """
     from datetime import datetime, timezone
 
+    accounts = get_all_bank_accounts({"current": True, "status": "active"})
     if account_ids:
-        all_accounts = get_all_bank_accounts(None)
-        accounts = [acc for acc in all_accounts if acc["id"] in account_ids]
-    else:
-        accounts = get_all_bank_accounts(None)
+        accounts = [acc for acc in accounts if acc["id"] in account_ids]
 
     updated_count = 0
 
@@ -193,16 +191,27 @@ def create_fc_session_api():
 @stripe_blueprint.post("/api/create_accounts")
 @stripe_blueprint.input(BankAccountsIn, arg_name="body")
 @stripe_blueprint.output(BankAccountListResponse, status_code=201)
-@stripe_blueprint.doc(security=SECURITY, responses=ERROR_RESPONSES)
+@stripe_blueprint.doc(
+    security=SECURITY,
+    responses={
+        **ERROR_RESPONSES,
+        200: {
+            "description": "Choose accounts to replace before saving",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankAccountListResponse"}}},
+        },
+    },
+)
 @jwt_required()
 def create_accounts_api(body: BankAccountsIn):
     new_accounts: List[Dict[str, Any]] = body.model_dump()
     if not new_accounts:
         abort(400, message="Failed to Create Accounts: No Accounts Submitted")
-    with SessionLocal.begin() as db:
-        bulk_upsert_bank_accounts(db, new_accounts)
-
-    return {"data": new_accounts}, 201
+    try:
+        with SessionLocal.begin() as db:
+            choices = connect_accounts(db, new_accounts)
+    except ValueError as exc:
+        abort(400, message=str(exc))
+    return {"data": [] if choices else new_accounts, "choices": choices}, 200 if choices else 201
 
 
 @stripe_blueprint.get("/api/get_accounts/<session_id>")
@@ -212,12 +221,12 @@ def create_accounts_api(body: BankAccountsIn):
 def get_accounts_api(session_id: str):
     try:
         session: stripe.financial_connections.Session = stripe.financial_connections.Session.retrieve(session_id)
-        accounts: List[Dict[str, Any]] = session["accounts"]
+        accounts = list(session["accounts"].auto_paging_iter())
 
         with SessionLocal.begin() as db:
-            bulk_upsert_bank_accounts(db, accounts)
+            choices = connect_accounts(db, accounts)
 
-        return {"data": accounts}
+        return {"data": [] if choices else accounts, "choices": choices}
     except Exception as e:
         logger.error(f"Error retrieving accounts for session {session_id}: {e}")
         abort(500, message="Request failed")
@@ -236,7 +245,7 @@ def get_accounts_and_balances_api():
     """
     accounts_and_balances: Dict[str, Dict[str, Any]] = {}
 
-    for account in get_all_bank_accounts(None):
+    for account in get_all_bank_accounts({"current": True}):
         as_of_dt = account.get("balance_as_of")
         accounts_and_balances[account["id"]] = {
             "id": account["id"],
@@ -309,8 +318,16 @@ def relink_account_api(account_id: str):
 
 
 def refresh_transactions(account_id: str) -> None:
-    logger.info(f"Getting Transactions for {account_id}")
-    # TODO: This gets all transactions ever. We should only get those that we don't have
+    from models.sql_models import BankAccount, PaymentMethod
+
+    with SessionLocal() as db:
+        account = db.get(BankAccount, account_id)
+        if account and account.status != "active":
+            return
+        if any(account_id in (aliases or []) for (aliases,) in db.query(PaymentMethod.aliases)):
+            return
+
+    # Read every available page, including activity during a disconnection.
     has_more: bool = True
     starting_after = ""
     all_transactions: List[Dict[str, Any]] = []
@@ -341,7 +358,7 @@ def refresh_transactions(account_id: str) -> None:
 
     if all_transactions:
         with SessionLocal.begin() as db:
-            bulk_upsert_transactions(db, all_transactions, source="stripe_api")
+            import_posted(db, account_id, all_transactions)
 
     # Best-effort: fetch latest balance for this account (won't fail transaction refresh)
     refresh_account_balances(account_ids=[account_id])
@@ -362,7 +379,7 @@ def refresh_transactions_api(account_id: str):
 
 def refresh_stripe() -> None:
     logger.info("Refreshing Stripe Data")
-    bank_accounts: List[Dict[str, Any]] = get_all_bank_accounts(None)
+    bank_accounts: List[Dict[str, Any]] = get_all_bank_accounts({"current": True})
     for account in bank_accounts:
         refresh_account(account["id"])
         refresh_transactions(account["id"])

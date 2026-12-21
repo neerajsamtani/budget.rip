@@ -37,6 +37,8 @@ class BankAccount(Base):
     id = Column(String(255), primary_key=True)  # fca_xxx or account ID from source
     institution_name = Column(String(255), nullable=False)
     display_name = Column(String(255), nullable=False)
+    category = Column(String(50))
+    subcategory = Column(String(50))
     last4 = Column(String(4), nullable=False)
     status = Column(String(50), nullable=False)
     can_relink = Column(Boolean, nullable=False, default=True)  # Whether inactive account can be relinked
@@ -139,6 +141,7 @@ class Transaction(Base):
         nullable=False,
     )
     source_id = Column(String(255), nullable=False)
+    stripe_aliases = Column(JSON)  # Replacement account ID -> transaction ID on that connection
     source_data = Column(JSON().with_variant(JSONB, "postgresql"), nullable=False)  # JSONB for PostgreSQL, JSON for others
     transaction_date = Column(TIMESTAMP(timezone=True), nullable=False)
     imported_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC))
