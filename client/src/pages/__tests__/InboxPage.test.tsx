@@ -61,7 +61,7 @@ describe('InboxPage', () => {
 
             await waitFor(() => expect(toast.custom).toHaveBeenCalled());
             expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/events', {
-                name: 'Dinner with Alex', category: 'Dining', line_items: ['li_dinner', 'li_alex'], is_duplicate_transaction: false, tags: [],
+                name: 'Dinner with Alex', category: 'Dining', line_items: ['li_dinner', 'li_alex'], excluded_line_items: [], tags: [],
             });
         });
 
@@ -152,7 +152,7 @@ describe('InboxPage', () => {
             });
         });
 
-        it('tags, a different date and "same purchase twice" are filed with the expense', async () => {
+        it('tags, a different date and an excluded transaction are filed with the expense', async () => {
             render(<InboxPage />);
 
             await userEvent.click(await screen.findByRole('button', { name: 'Dining' }));
@@ -160,11 +160,11 @@ describe('InboxPage', () => {
             await userEvent.click(screen.getByText('More options'));
             await userEvent.type(screen.getByPlaceholderText('Type a tag and press Enter to add'), 'trip{Enter}');
             await userEvent.type(screen.getByLabelText("Date (if not the transaction's)"), '2023-11-20');
-            await userEvent.click(screen.getByRole('checkbox', { name: /Same purchase recorded twice/ }));
+            await userEvent.click(within(screen.getByRole('list', { name: 'Linked transactions' })).getAllByRole('checkbox')[1]);
             await userEvent.click(screen.getByRole('button', { name: 'File · $64.50' }));
 
             await waitFor(() => expect(mockAxiosInstance.post).toHaveBeenCalledWith('api/events', {
-                name: 'Nopa', category: 'Dining', line_items: ['li_dinner', 'li_alex'], date: '2023-11-20', is_duplicate_transaction: true, tags: ['trip'],
+                name: 'Nopa', category: 'Dining', line_items: ['li_dinner', 'li_alex'], date: '2023-11-20', excluded_line_items: ['li_alex'], tags: ['trip'],
             }));
         });
 

@@ -12,6 +12,7 @@ import { parseMoneyToCents } from "../../utils/money";
 import { findRelated } from "../../utils/relatedTransactions";
 import { transactionText } from "../../utils/stringHelpers";
 import { showErrorToast, showSuccessToast } from "../../utils/toast-helpers";
+import { ExcludeFromTotal } from "../ExcludeFromTotal";
 import { Money } from "../Money";
 
 interface SplitAndLinkProps {
@@ -19,6 +20,8 @@ interface SplitAndLinkProps {
     lineItems: LineItemInterface[];
     name: string;
     linkedIds: string[];
+    excluded?: string[];
+    setExcluded?: React.Dispatch<React.SetStateAction<string[]>>;
     onLink: (id: string) => void;
     onUnlink: (id: string) => void;
     // What File would record once a Splitwise split is added, when the form is ready to file; enables "Add & file"
@@ -30,7 +33,7 @@ interface SplitAndLinkProps {
 
 const DAY_SECONDS = 24 * 60 * 60;
 
-function TransactionRow({ lineItem, label, action }: { lineItem: LineItemInterface; label?: string; action: React.ReactNode }) {
+function TransactionRow({ lineItem, label, action, children }: { children?: React.ReactNode; lineItem: LineItemInterface; label?: string; action: React.ReactNode }) {
     const { title } = transactionText(lineItem);
     return (
         <li className="flex items-center gap-3 px-4 py-3">
@@ -39,6 +42,7 @@ function TransactionRow({ lineItem, label, action }: { lineItem: LineItemInterfa
                 <span className="block truncate text-xs text-muted-foreground">
                     {label ? `${title} · ` : ""}{lineItem.payment_method} · {DateFormatter.format(lineItem.date * 1000)}
                 </span>
+                {children}
             </span>
             <Money amount={lineItem.amount} className="text-sm" />
             {action}
@@ -271,7 +275,7 @@ function SplitwisePanel({ charges, paybacks, name, fileTotal, onCreated, onClose
  * Everything that makes an expense cost less than the charge: paybacks we spotted, transactions linked by hand, and
  * a Splitwise expense created on the spot. Linked transactions are filed together as one expense.
  */
-export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onUnlink, fileTotal, onSplit, onSplitOpenChange }: SplitAndLinkProps) {
+export function SplitAndLink({ lineItem, lineItems, name, linkedIds, excluded = [], setExcluded, onLink, onUnlink, fileTotal, onSplit, onSplitOpenChange }: SplitAndLinkProps) {
     const [panel, setPanelState] = useState<"splitwise" | "link" | null>(null);
     const panelRef = useRef<HTMLDivElement>(null);
     const setPanel = (next: "splitwise" | "link" | null) => {
@@ -279,6 +283,7 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
         onSplitOpenChange?.(next === "splitwise");
     };
     const linked = lineItems.filter(other => linkedIds.includes(other.id));
+    const charges = [lineItem, ...linked].filter(item => item.amount > 0 && !excluded.includes(item.id));
     useEffect(() => {
         if (panel) panelRef.current?.scrollIntoView({ block: "start" });
     }, [panel]);
@@ -291,7 +296,7 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
         <section aria-label="Split and link" className="space-y-3">
             <p className="text-sm text-muted-foreground">Split & link</p>
             <div className="grid grid-cols-2 gap-2">
-                {lineItem.amount > 0 && (
+                {lineItem.amount > 0 && charges.length > 0 && (
                     <Button type="button" variant="outline" size="sm" className="h-11 px-2" aria-expanded={panel === "splitwise"} onClick={() => setPanel(panel === "splitwise" ? null : "splitwise")}>
                         <Users className="h-4 w-4" /> Split on Splitwise
                     </Button>
@@ -304,8 +309,8 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
             {panel && <div ref={panelRef} className="scroll-mt-14">
                 {panel === "splitwise" && (
                     <SplitwisePanel
-                        charges={[lineItem, ...linked].filter(charge => charge.amount > 0)}
-                        paybacks={[...linked, ...suggestions.map(suggestion => suggestion.lineItem)]}
+                        charges={charges}
+                        paybacks={[...linked.filter(item => !excluded.includes(item.id)), ...suggestions.map(suggestion => suggestion.lineItem)]}
                         name={name}
                         fileTotal={onSplit ? fileTotal : undefined}
                         onClose={() => setPanel(null)}
@@ -325,8 +330,11 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
                 {panel === "link" && <LinkPicker lineItem={lineItem} lineItems={lineItems} linkedIds={linkedIds} onLink={onLink} onClose={() => setPanel(null)} />}
             </div>}
 
-            {linked.length > 0 && (
+            {linked.length > 0 && panel !== "splitwise" && (
                 <ul aria-label="Linked transactions" className="divide-y rounded-lg border bg-[#F8FAFC]">
+                    <TransactionRow lineItem={lineItem} action={null}>
+                        {setExcluded && <ExcludeFromTotal item={lineItem} excluded={excluded} setExcluded={setExcluded} />}
+                    </TransactionRow>
                     {linked.map(other => (
                         <TransactionRow
                             key={other.id}
@@ -336,7 +344,9 @@ export function SplitAndLink({ lineItem, lineItems, name, linkedIds, onLink, onU
                                     <X className="h-4 w-4" />
                                 </button>
                             )}
-                        />
+                        >
+                            {setExcluded && <ExcludeFromTotal item={other} excluded={excluded} setExcluded={setExcluded} />}
+                        </TransactionRow>
                     ))}
                 </ul>
             )}

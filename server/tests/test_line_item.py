@@ -191,7 +191,7 @@ class TestLineItemAPI:
                 "date": "2009-02-14",
                 "line_items": [line_item_50["id"]],  # Only the 50-amount line item has event
                 "tags": ["test"],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
 

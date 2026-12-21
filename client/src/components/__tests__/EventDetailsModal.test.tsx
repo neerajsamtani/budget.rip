@@ -93,7 +93,7 @@ describe('EventDetailsModal', () => {
         date: 1640995200, // 2022-01-01
         line_items: ['line-1', 'line-2'],
         tags: ['important', 'business'],
-        is_duplicate_transaction: false
+        excluded_line_items: []
     };
 
     const mockLineItems: LineItemInterface[] = [
@@ -537,7 +537,7 @@ describe('EventDetailsModal', () => {
                 date: 1640995200,
                 line_items: ['line-3'],
                 tags: ['personal', 'urgent'],
-                is_duplicate_transaction: false
+                excluded_line_items: []
             };
 
             const singleLineItem: LineItemInterface[] = [
@@ -824,7 +824,7 @@ describe('EventDetailsModal', () => {
         // JSDom doesn't support PointerEvent which Radix needs for scroll lock cleanup,
         // causing pointer-events: none to persist on body between tests.
         // See: https://github.com/radix-ui/primitives/issues/1241
-        it('total is updated when duplicate transaction is checked', () => {
+        it('total is updated when a transaction is excluded', () => {
             render(
                 <EventDetailsModal
                     show={true}
@@ -840,8 +840,7 @@ describe('EventDetailsModal', () => {
             // Initial total should be $150.00
             expect(screen.getByText('$150.00')).toBeInTheDocument();
 
-            // Check duplicate transaction checkbox
-            const checkbox = screen.getByRole('checkbox');
+            const checkbox = screen.getAllByRole('checkbox', { name: /Exclude from total/ })[1];
             fireEvent.click(checkbox);
 
             // Total should now be first item only ($75.00)

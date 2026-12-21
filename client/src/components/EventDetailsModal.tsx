@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { ExcludeFromTotal } from "./ExcludeFromTotal";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ResponsiveDialog, ResponsiveDialogDescription, ResponsiveDialogTitle, useIsMobile } from "@/components/ui/responsive-dialog";
@@ -46,7 +46,7 @@ export function ViewEventContent({ event, lineItemsForEvent, isLoadingLineItemsF
             ) : lineItemsForEvent.map(lineItem => (
               <LineItemCard
                 key={lineItem.id}
-                lineItem={lineItem}
+                lineItem={lineItem} excluded={event.excluded_line_items.includes(lineItem.id)}
               />
             ))}
           </div>
@@ -70,7 +70,7 @@ export function ViewEventContent({ event, lineItemsForEvent, isLoadingLineItemsF
                     </TableCell>
                   </TableRow>
                 ) : lineItemsForEvent.map(lineItem =>
-                  <LineItem key={lineItem.id} lineItem={lineItem} />
+                  <LineItem key={lineItem.id} lineItem={lineItem} excluded={event.excluded_line_items.includes(lineItem.id)} />
                 )}
               </TableBody>
             </Table>
@@ -116,8 +116,8 @@ export interface EditEventContentProps {
   onAddTag: (_option: Option) => void;
   overrideDate: string;
   setOverrideDate: React.Dispatch<React.SetStateAction<string>>;
-  isDuplicateTransaction: boolean;
-  setIsDuplicateTransaction: React.Dispatch<React.SetStateAction<boolean>>;
+  excluded: string[];
+  setExcluded: React.Dispatch<React.SetStateAction<string[]>>;
   currentLineItems: LineItemInterface[];
   availableLineItems: LineItemInterface[];
   lineItemOptions: Option[];
@@ -139,7 +139,7 @@ export function EditEventContent({
   categories, isLoadingCategories, isCategoriesError,
   tags, tagOptions, isLoadingTags, onRemoveTag, onAddTag,
   overrideDate, setOverrideDate,
-  isDuplicateTransaction, setIsDuplicateTransaction,
+  excluded, setExcluded,
   currentLineItems, availableLineItems, lineItemOptions,
   isLoadingLineItemsForEvent,
   onRemoveLineItem, onAddLineItem,
@@ -222,23 +222,6 @@ export function EditEventContent({
           />
         </div>
 
-        <div className="flex items-center space-x-3 p-4 bg-muted rounded-lg">
-          <Checkbox
-            id="edit-duplicate-transaction"
-            checked={isDuplicateTransaction}
-            onCheckedChange={() => setIsDuplicateTransaction(!isDuplicateTransaction)}
-            className="border-primary data-[state=checked]:bg-primary"
-          />
-          <div className="space-y-1">
-            <Label htmlFor="edit-duplicate-transaction" className="text-sm font-medium text-foreground cursor-pointer">
-              Duplicate Transaction
-            </Label>
-            <Body className="text-muted-foreground text-xs">
-              Check this if the transaction amount is double what it should be
-            </Body>
-          </div>
-        </div>
-
         <div className="space-y-3">
           <Label className="text-sm font-medium text-foreground">
             Line Items ({currentLineItems.length})
@@ -267,8 +250,11 @@ export function EditEventContent({
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-foreground truncate">{lineItem.description}</p>
                     <p className="text-xs text-muted-foreground">
-                      {DateFormatter.format(lineItem.date * 1000)} • {CurrencyFormatter.format(Math.abs(lineItem.amount))}
+                      {DateFormatter.format(lineItem.date * 1000)} • {CurrencyFormatter.format(lineItem.amount)}
                     </p>
+                    {(currentLineItems.length > 1 || excluded.includes(lineItem.id)) && (
+                      <ExcludeFromTotal item={lineItem} excluded={excluded} setExcluded={setExcluded} />
+                    )}
                   </div>
                   <Button
                     variant="ghost"

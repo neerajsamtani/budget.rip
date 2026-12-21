@@ -135,9 +135,9 @@ describe('useApi hooks', () => {
     describe('useRecentCategoryCounts', () => {
         it('shares the recent event request and returns stable category frequencies', async () => {
             const recentEvents = [
-                { id: 'e1', name: 'Dinner', category: 'Dining', amount: 20, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], is_duplicate_transaction: false },
-                { id: 'e2', name: 'Lunch', category: 'Dining', amount: 10, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], is_duplicate_transaction: false },
-                { id: 'e3', name: 'Rent', category: 'Housing', amount: 100, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], is_duplicate_transaction: false },
+                { id: 'e1', name: 'Dinner', category: 'Dining', amount: 20, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], excluded_line_items: [] },
+                { id: 'e2', name: 'Lunch', category: 'Dining', amount: 10, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], excluded_line_items: [] },
+                { id: 'e3', name: 'Rent', category: 'Housing', amount: 100, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], excluded_line_items: [] },
             ];
             mockGet.mockResolvedValue({ data: { data: recentEvents } });
             const queryClient = createTestQueryClient();
@@ -152,7 +152,7 @@ describe('useApi hooks', () => {
 
         it('increments the cached counts when an event is filed', async () => {
             const lineItem = { id: 'line-1' };
-            const recentEvent = { id: 'e1', name: 'Dinner', category: 'Dining', amount: 20, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], is_duplicate_transaction: false };
+            const recentEvent = { id: 'e1', name: 'Dinner', category: 'Dining', amount: 20, date: Math.floor(Date.now() / 1000), line_items: [], tags: [], excluded_line_items: [] };
             mockGet.mockResolvedValue({ data: { data: [recentEvent] } });
             mockPost.mockResolvedValue({ data: { data: { ...recentEvent, id: 'e2', category: 'Housing', line_items: ['line-1'] } } });
             const queryClient = createTestQueryClient();
@@ -401,7 +401,7 @@ describe('useApi hooks', () => {
 
     describe('useCreateEvent', () => {
         it('creates an event and invalidates queries', async () => {
-            mockPost.mockResolvedValue({ data: { data: { id: 'new-event', name: 'New Event', category: 'Dining', amount: 25, date: 1640995200, line_items: ['line-1', 'line-2'], tags: [], is_duplicate_transaction: false } } });
+            mockPost.mockResolvedValue({ data: { data: { id: 'new-event', name: 'New Event', category: 'Dining', amount: 25, date: 1640995200, line_items: ['line-1', 'line-2'], tags: [], excluded_line_items: [] } } });
 
             const queryClient = createTestQueryClient();
             const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
@@ -608,7 +608,7 @@ describe('useApi hooks', () => {
 
     describe('event suggestion mutations', () => {
         it('accepts a suggestion with the edited name and category and invalidates event data', async () => {
-            mockPost.mockResolvedValue({ data: { data: { id: 'evt-1', name: 'Edited title', category: 'Dining', amount: 25, date: 1640995200, line_items: ['line-1'], tags: [], is_duplicate_transaction: false } } });
+            mockPost.mockResolvedValue({ data: { data: { id: 'evt-1', name: 'Edited title', category: 'Dining', amount: 25, date: 1640995200, line_items: ['line-1'], tags: [], excluded_line_items: [] } } });
             const queryClient = createTestQueryClient();
             const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
             const wrapper = ({ children }: { children: React.ReactNode }) => (

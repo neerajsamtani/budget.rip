@@ -117,7 +117,7 @@ export const mockEvent: EventInterface = {
     date: 1640995200,
     line_items: [],
     tags: [],
-    is_duplicate_transaction: false,
+    excluded_line_items: [],
 };
 
 // Helper to wait for async operations

@@ -48,6 +48,13 @@ def get_event_api(event_id: str):
     return {"data": event}
 
 
+def _event_amount(line_items, excluded_ids):
+    excluded = set(excluded_ids)
+    if not excluded.issubset(li["id"] for li in line_items):
+        abort(400, message="Excluded transactions must belong to the expense")
+    return sum(li["amount"] for li in line_items if li["id"] not in excluded)
+
+
 @events_blueprint.post("/api/events")
 @events_blueprint.input(EventCreateIn, arg_name="body")
 @events_blueprint.output(EventSingleResponse, status_code=201)
@@ -62,11 +69,7 @@ def post_event_api(body: EventCreateIn):
 
     new_event: Dict[str, Any] = body.model_dump()
     new_event["date"] = html_date_to_posix(body.date) if body.date else min(li["date"] for li in line_items)
-    if body.is_duplicate_transaction:
-        # Count only one side of the duplicate; min() matches Event.total_amount and the monthly breakdown
-        new_event["amount"] = min(line_item["amount"] for line_item in line_items)
-    else:
-        new_event["amount"] = sum(line_item["amount"] for line_item in line_items)
+    new_event["amount"] = _event_amount(line_items, body.excluded_line_items)
 
     new_event["id"] = upsert_event(new_event, get_current_user()["id"])
 
@@ -94,12 +97,10 @@ def update_event_api(event_id: str, body: EventUpdateIn):
         "id": event_id,
         "date": html_date_to_posix(body.date) if body.date else min(li["date"] for li in line_items),
     }
+    if body.excluded_line_items is None:
+        event_dict["excluded_line_items"] = [i for i in event["excluded_line_items"] if i in body.line_items]
+    event_dict["amount"] = _event_amount(line_items, event_dict["excluded_line_items"])
     upsert_event(event_dict, get_current_user()["id"])
-
-    if event_dict["is_duplicate_transaction"]:
-        event_dict["amount"] = min(li["amount"] for li in line_items)
-    else:
-        event_dict["amount"] = sum(li["amount"] for li in line_items)
 
     logger.info(f"Updated event: {event_id} with {len(line_items)} line items")
     return {"data": event_dict}

@@ -185,7 +185,6 @@ class Event(Base):
     date = Column(TIMESTAMP(timezone=True), nullable=False, index=True)
     description = Column(Text, nullable=False)
     category_id = Column(String(255), ForeignKey("categories.id", ondelete="RESTRICT"), nullable=False, index=True)
-    is_duplicate = Column(Boolean, default=False)
     created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC))
     updated_at = Column(
         TIMESTAMP(timezone=True),
@@ -198,22 +197,23 @@ class Event(Base):
     line_items = relationship("LineItem", secondary="event_line_items", back_populates="events")
     tags = relationship("Tag", secondary="event_tags")
 
+    links = relationship("EventLineItem", viewonly=True)
+
+    @property
+    def excluded_line_item_ids(self) -> list[str]:
+        return [link.line_item_id for link in self.links if link.exclude_from_total]
+
     @property
     def total_amount(self) -> Decimal:
-        """Computed property - never stored in DB"""
-        if not self.line_items:
-            return Decimal("0.00")
-        if self.is_duplicate:
-            # Count only one side of the duplicate; min() keeps this deterministic
-            # and consistent with the monthly breakdown query in dao.py
-            return min(li.amount for li in self.line_items)
-        return sum(li.amount for li in self.line_items)
+        excluded = set(self.excluded_line_item_ids)
+        return sum((li.amount for li in self.line_items if li.id not in excluded), Decimal("0.00"))
 
 
 class EventLineItem(Base):
     __tablename__ = "event_line_items"
     __table_args__ = (UniqueConstraint("event_id", "line_item_id", name="uq_event_line_item"),)
 
+    exclude_from_total = Column(Boolean, nullable=False, default=False, server_default="false")
     id = Column(String(255), primary_key=True)  # eli_xxx
     event_id = Column(String(255), ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
     line_item_id = Column(String(255), ForeignKey("line_items.id", ondelete="CASCADE"), nullable=False, index=True)

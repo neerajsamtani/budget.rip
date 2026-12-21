@@ -82,7 +82,7 @@ def setup_test_event(
     Args:
         pg_session: PostgreSQL session
         event_data: Dict with keys: id, date, description, category,
-                    and optionally is_duplicate, tags
+                    and optionally excluded_line_items, tags
         line_items: List of PostgreSQL LineItem objects to associate with event
 
     Returns:
@@ -99,7 +99,6 @@ def setup_test_event(
         date=datetime.fromtimestamp(event_data["date"], UTC),
         description=event_data.get("description", ""),
         category_id=category.id,
-        is_duplicate=event_data.get("is_duplicate", False),
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
@@ -113,6 +112,7 @@ def setup_test_event(
                 id=generate_id("eli"),
                 event_id=pg_event.id,
                 line_item_id=pg_line_item.id,
+                exclude_from_total=pg_line_item.id in event_data.get("excluded_line_items", []),
             )
             pg_session.add(event_line_item)
 

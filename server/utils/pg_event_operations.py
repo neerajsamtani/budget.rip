@@ -18,7 +18,7 @@ def upsert_event_to_postgresql(event_dict: Dict[str, Any], db_session, user_id: 
 
     Args:
         event_dict: Event dictionary with fields: id, name/description,
-            category, date, tags, line_items, is_duplicate_transaction
+            category, date, tags, line_items, excluded_line_items
         db_session: SQLAlchemy session
 
     Returns:
@@ -51,7 +51,6 @@ def upsert_event_to_postgresql(event_dict: Dict[str, Any], db_session, user_id: 
         existing_event.date = event_date
         existing_event.description = event_dict.get("name", event_dict.get("description", ""))
         existing_event.category_id = category.id
-        existing_event.is_duplicate = event_dict.get("is_duplicate_transaction", False)
         existing_event.updated_at = datetime.now(UTC)
         event = existing_event
         pg_event_id = existing_event.id
@@ -66,7 +65,6 @@ def upsert_event_to_postgresql(event_dict: Dict[str, Any], db_session, user_id: 
             date=event_date,
             description=event_dict.get("name", event_dict.get("description", "")),  # Handle both fields
             category_id=category.id,
-            is_duplicate=event_dict.get("is_duplicate_transaction", False),
             created_at=datetime.now(UTC),
             updated_at=datetime.now(UTC),
         )
@@ -82,6 +80,7 @@ def upsert_event_to_postgresql(event_dict: Dict[str, Any], db_session, user_id: 
         )
         pg_line_items = db_session.query(LineItem).filter(LineItem.id.in_(line_item_ids)).all()
         found_ids = {li.id for li in pg_line_items}
+        excluded = set(event_dict.get("excluded_line_items", []))
         for li_id in line_item_ids:
             if li_id not in found_ids:
                 logger.warning(f"Line item {li_id} not in PostgreSQL yet - skipping junction")
@@ -90,6 +89,7 @@ def upsert_event_to_postgresql(event_dict: Dict[str, Any], db_session, user_id: 
                 id=generate_id("eli"),
                 event_id=pg_event_id,
                 line_item_id=li_id,
+                exclude_from_total=li_id in excluded,
                 created_at=datetime.now(UTC),
             )
             db_session.add(event_line_item)

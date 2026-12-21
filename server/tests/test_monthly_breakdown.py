@@ -537,7 +537,7 @@ class TestMonthlyBreakdownAPI:
         assert feb_dining["amount"] == 75.0
 
     def test_duplicate_events_are_counted_once(self, test_client, jwt_token, flask_app, pg_session):
-        """Duplicate events (is_duplicate=True) count only one line item's amount, not all line items"""
+        """Excluded amounts do not contribute to category totals"""
         with flask_app.app_context():
             # Two line items at $765 each represent the same charge from two sources
             li1 = setup_test_line_item(
@@ -569,7 +569,7 @@ class TestMonthlyBreakdownAPI:
                     "date": 1672531200,  # 2023-01-01
                     "category": "Shopping",
                     "description": "Patio furniture",
-                    "is_duplicate": True,
+                    "excluded_line_items": [li2.id],
                 },
                 line_items=[li1, li2],
             )
@@ -586,7 +586,7 @@ class TestMonthlyBreakdownAPI:
         shopping_data = data["Shopping"]
         jan_shopping = next(item for item in shopping_data if item["date"] == "1-2023")
         assert jan_shopping["amount"] == 765.0, (
-            f"Expected 765.0 but got {jan_shopping['amount']} — is_duplicate events must not double-count line items"
+            f"Expected 765.0 but got {jan_shopping['amount']} — duplicate events must not double-count line items"
         )
 
     def test_decimal_accumulation_avoids_float_rounding(self, test_client, jwt_token, flask_app, pg_session):

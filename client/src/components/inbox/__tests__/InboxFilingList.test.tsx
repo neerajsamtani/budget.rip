@@ -75,7 +75,7 @@ describe("InboxFilingList", () => {
                     date: 1_700_000_000,
                     line_items: [lineItemId],
                     tags: [],
-                    is_duplicate_transaction: false,
+                    excluded_line_items: [],
                 } } };
             }
             if (url === "api/events") return { data: { data: { id: "evt_group" } } };
@@ -190,7 +190,7 @@ describe("InboxFilingList", () => {
             if (url.endsWith("es_two/accept")) throw new Error("Network Error");
             if (url.endsWith("/accept")) return { data: { data: {
                 id: "evt_li_one", name: "Nopa", category: "Dining", amount: 12.5, date: 1_700_000_000,
-                line_items: ["li_one"], tags: [], is_duplicate_transaction: false,
+                line_items: ["li_one"], tags: [], excluded_line_items: [],
             } } };
             return { data: { data: [] } };
         });
