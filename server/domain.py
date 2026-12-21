@@ -31,36 +31,25 @@ def get_categorized_data() -> List[Dict[str, Any]]:
 
     Uses SQL subqueries to compute per-event amounts instead of loading all
     LineItem ORM objects, reducing the work from O(events * line_items) to
-    O(events). Duplicate events (is_duplicate=True) count only the minimum
-    line item amount rather than the sum.
+    O(events).
     """
     from collections import defaultdict
     from datetime import timezone as tz
 
-    from sqlalchemy import case, func
+    from sqlalchemy import func
 
     from models.database import SessionLocal
     from models.sql_models import Category, Event, EventLineItem, LineItem
 
     with SessionLocal.begin() as db:
-        # Subquery: total amount per event (sum of all line items)
+        # Subquery: total amount per event (sum of included line items)
         total_subq = (
             db.query(
                 EventLineItem.event_id,
                 func.sum(LineItem.amount).label("total"),
             )
             .join(LineItem, EventLineItem.line_item_id == LineItem.id)
-            .group_by(EventLineItem.event_id)
-            .subquery()
-        )
-
-        # Subquery: minimum line item amount per event (for duplicates)
-        min_li_subq = (
-            db.query(
-                EventLineItem.event_id,
-                func.min(LineItem.amount).label("min_amount"),
-            )
-            .join(LineItem, EventLineItem.line_item_id == LineItem.id)
+            .filter(EventLineItem.exclude_from_total.is_(False))
             .group_by(EventLineItem.event_id)
             .subquery()
         )
@@ -70,14 +59,10 @@ def get_categorized_data() -> List[Dict[str, Any]]:
             db.query(
                 Event.date,
                 Category.name.label("category"),
-                case(
-                    (Event.is_duplicate == True, min_li_subq.c.min_amount),  # noqa: E712
-                    else_=total_subq.c.total,
-                ).label("amount"),
+                total_subq.c.total.label("amount"),
             )
             .join(Category, Event.category_id == Category.id)
             .outerjoin(total_subq, total_subq.c.event_id == Event.id)
-            .outerjoin(min_li_subq, min_li_subq.c.event_id == Event.id)
             .all()
         )
 

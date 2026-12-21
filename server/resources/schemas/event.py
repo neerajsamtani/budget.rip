@@ -11,7 +11,7 @@ class EventOut(BaseModel):
     date: float  # UNIX timestamp in seconds
     line_items: list[str]
     tags: list[str]
-    is_duplicate_transaction: bool
+    excluded_line_items: list[str]
 
 
 class EventListQuery(BaseModel):
@@ -27,7 +27,7 @@ class EventCreateIn(BaseModel):
     category: str
     line_items: list[str] = Field(min_length=1)
     date: str | None = None  # YYYY-MM-DD; defaults to the earliest line item's date
-    is_duplicate_transaction: bool = False
+    excluded_line_items: list[str] = []
     tags: list[str] = []
 
 
@@ -38,7 +38,7 @@ class EventUpdateIn(BaseModel):
     category: str | None = None
     line_items: list[str] = Field(min_length=1)
     date: str | None = None
-    is_duplicate_transaction: bool | None = None
+    excluded_line_items: list[str] | None = None
     tags: list[str] | None = None
 
 

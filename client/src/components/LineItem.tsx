@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/t
 interface LineItemProps {
     lineItem: LineItemInterface;
     detailPath?: string;
+    excluded?: boolean;
 }
 
 function ManualIcon() {
@@ -29,10 +30,11 @@ function ManualIcon() {
     );
 }
 
-function TransactionSummary({ lineItem }: { lineItem: LineItemInterface }) {
+function TransactionSummary({ lineItem, excluded }: LineItemProps) {
     const { title, detail } = transactionText(lineItem);
     return (
         <div className="min-w-0">
+            {excluded && <span className="text-xs font-medium text-muted-foreground">Excluded from total</span>}
             <p className="break-words font-medium text-foreground">{title}</p>
             <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
                 <span className="shrink-0">{lineItem.payment_method}</span>
@@ -71,7 +73,7 @@ function LineItemActions({ detailPath, description }: { detailPath?: string; des
     );
 }
 
-function LineItemCard({ lineItem, detailPath }: LineItemProps) {
+function LineItemCard({ lineItem, detailPath, excluded }: LineItemProps) {
     const readableDate = DateFormatter.format(lineItem.date * 1000);
 
     return (
@@ -85,14 +87,14 @@ function LineItemCard({ lineItem, detailPath }: LineItemProps) {
                             <LineItemActions detailPath={detailPath} description={lineItem.description} />
                         </div>
                     </div>
-                    <TransactionSummary lineItem={lineItem} />
+                    <TransactionSummary lineItem={lineItem} excluded={excluded} />
                 </div>
             </div>
         </div>
     );
 }
 
-const LineItem = React.memo(function LineItem({ lineItem, detailPath }: LineItemProps) {
+const LineItem = React.memo(function LineItem({ lineItem, detailPath, excluded }: LineItemProps) {
     const readableDate = DateFormatter.format(lineItem.date * 1000);
 
     return (
@@ -101,7 +103,7 @@ const LineItem = React.memo(function LineItem({ lineItem, detailPath }: LineItem
                 {readableDate}
             </TableCell>
             <TableCell className="min-w-0 max-w-0 w-full">
-                <TransactionSummary lineItem={lineItem} />
+                <TransactionSummary lineItem={lineItem} excluded={excluded} />
             </TableCell>
             <TableCell className="text-right">
                 <Money amount={lineItem.amount} className="font-medium text-foreground" />

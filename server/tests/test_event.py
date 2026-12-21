@@ -37,7 +37,7 @@ def mock_event_data():
         "amount": 150,
         "line_items": ["line_item_1", "line_item_2"],
         "tags": ["test", "event"],
-        "is_duplicate_transaction": False,
+        "excluded_line_items": [],
     }
 
 
@@ -71,7 +71,7 @@ class TestEventAPI:
                 "date": "2009-02-13",
                 "line_items": [line_item_ids[0]],
                 "tags": ["test"],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
         create_event_via_api(
@@ -81,7 +81,7 @@ class TestEventAPI:
                 "date": "2009-02-14",
                 "line_items": [line_item_ids[1]],
                 "tags": ["event"],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
 
@@ -129,7 +129,7 @@ class TestEventAPI:
                 "date": "2009-02-13",
                 "line_items": [line_item_feb13["id"]],
                 "tags": ["test"],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
         create_event_via_api(
@@ -139,7 +139,7 @@ class TestEventAPI:
                 "date": "2009-02-14",
                 "line_items": [line_item_feb14["id"]],
                 "tags": ["event"],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
         event1_id = event1_response["id"]
@@ -185,7 +185,7 @@ class TestEventAPI:
                 "date": "2009-02-13",
                 "line_items": line_item_ids,
                 "tags": ["test"],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
         event_id = event_response["id"]
@@ -244,7 +244,7 @@ class TestEventAPI:
             "date": "2023-01-01",
             "line_items": line_item_ids,
             "tags": ["test", "event"],
-            "is_duplicate_transaction": False,
+            "excluded_line_items": [],
         }
 
         response = test_client.post(
@@ -257,7 +257,7 @@ class TestEventAPI:
         response_data = response.get_json()["data"]
         assert response_data["amount"] == 150
         assert response_data["name"] == "Test Event"
-        assert response_data["is_duplicate_transaction"] is False
+        assert response_data["excluded_line_items"] == []
         assert set(response_data["line_items"]) == set(line_item_ids)
         assert set(response_data["tags"]) == {"test", "event"}
         created_event_id = response_data["id"]
@@ -286,7 +286,7 @@ class TestEventAPI:
             "date": "2023-01-01",
             "line_items": [],
             "tags": ["test"],
-            "is_duplicate_transaction": False,
+            "excluded_line_items": [],
         }
 
         response = test_client.post(
@@ -298,51 +298,37 @@ class TestEventAPI:
         assert response.status_code == 400
         assert response.get_json()["error"] == "line_items: List should have at least 1 item after validation, not 0"
 
-    def test_duplicate_flag_uses_first_line_item_amount(self, test_client, jwt_token, flask_app, create_line_item_via_manual):
-        """Duplicate transaction events use only the first line item amount"""
-        # Create test line item via API
-        create_line_item_via_manual(
-            date="2009-02-13",
-            person="John Doe",
-            description="Test transaction 1",
-            amount=100,
-        )
+    def test_excluded_transactions_stay_filed_across_reads_and_edits(
+        self, test_client, jwt_token, create_line_item_via_manual
+    ):
+        from queries import get_all_line_items
 
-        # Get created line item ID
-        with flask_app.app_context():
-            from queries import get_all_line_items
-
-            all_line_items = get_all_line_items()
-            line_item_ids = [item["id"] for item in all_line_items]
-            assert len(line_item_ids) == 1
-
-        # Test API call with duplicate transaction
-        new_event_data = {
-            "name": "Test Event",
+        for name, amount in [("Withdrawal", 125), ("Deposit", -125), ("Sweep", 125)]:
+            create_line_item_via_manual(date="2023-01-01", person=name, description=name, amount=amount)
+        ids = {li["description"]: li["id"] for li in get_all_line_items()}
+        headers = {"Authorization": "Bearer " + jwt_token}
+        payload = {
+            "name": "Transfer",
             "category": "Dining",
-            "date": "2023-01-01",
-            "line_items": line_item_ids,
-            "tags": ["test"],
-            "is_duplicate_transaction": True,
+            "line_items": list(ids.values()),
+            "excluded_line_items": [ids["Sweep"]],
         }
-
-        response = test_client.post(
-            "/api/events",
-            json=new_event_data,
-            headers={"Authorization": "Bearer " + jwt_token},
-        )
-
+        response = test_client.post("/api/events", json=payload, headers=headers)
         assert response.status_code == 201
-        response_data = response.get_json()["data"]
-        created_event_id = response_data["id"]
-
-        # Verify event was created with correct amount (should be line_item_1 amount only)
-        with flask_app.app_context():
-            from queries import get_event_by_id
-
-            created_event = get_event_by_id(created_event_id)
-            assert created_event is not None
-            assert created_event["amount"] == 100  # Only the first line item amount
+        event = response.get_json()["data"]
+        assert event["amount"] == 0
+        url = "/api/events/" + event["id"]
+        for saved in [
+            test_client.get(url, headers=headers).get_json()["data"],
+            test_client.get("/api/events", headers=headers).get_json()["data"][0],
+        ]:
+            assert saved["amount"] == 0
+            assert saved["excluded_line_items"] == [ids["Sweep"]]
+            assert set(saved["line_items"]) == set(ids.values())
+        payload["excluded_line_items"] = ["unrelated"]
+        assert test_client.put(url, json=payload, headers=headers).status_code == 400
+        payload["excluded_line_items"] = []
+        assert test_client.put(url, json=payload, headers=headers).get_json()["data"]["amount"] == 125
 
     def test_event_uses_earliest_line_item_date(self, test_client, jwt_token, flask_app, create_line_item_via_manual):
         """Event uses earliest line item date when date is not provided"""
@@ -369,7 +355,7 @@ class TestEventAPI:
             "date": None,
             "line_items": line_item_ids,
             "tags": ["test"],
-            "is_duplicate_transaction": False,
+            "excluded_line_items": [],
         }
 
         response = test_client.post(
@@ -422,7 +408,7 @@ class TestEventAPI:
             "date": "2009-02-13",
             "line_items": line_item_ids,
             "tags": ["test"],
-            "is_duplicate_transaction": False,
+            "excluded_line_items": [],
         }
         event_response = create_event_via_api(event_data)
         event_id = event_response["id"]
@@ -488,7 +474,7 @@ class TestEventAPI:
                 "date": "2009-02-13",
                 "line_items": [line_item_ids[0]],
                 "tags": ["original"],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
         event_id = event_response["id"]
@@ -499,7 +485,7 @@ class TestEventAPI:
             "category": "Shopping",
             "line_items": line_item_ids,  # Add both line items
             "tags": ["updated", "modified"],
-            "is_duplicate_transaction": False,
+            "excluded_line_items": [],
         }
 
         response = test_client.put(
@@ -570,7 +556,7 @@ class TestEventAPI:
                 "date": "2009-02-13",
                 "line_items": line_item_ids,
                 "tags": [],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
         event_id = event_response["id"]
@@ -592,7 +578,7 @@ class TestEventAPI:
         data = response.get_json()
         assert data["error"] == "line_items: List should have at least 1 item after validation, not 0"
 
-    def test_updating_event_without_tags_or_duplicate_flag_preserves_existing_values(
+    def test_updating_event_without_tags_or_exclusions_preserves_existing_values(
         self,
         test_client,
         jwt_token,
@@ -600,7 +586,7 @@ class TestEventAPI:
         create_line_item_via_manual,
         create_event_via_api,
     ):
-        """Omitting tags/is_duplicate_transaction in a PUT falls back to existing event values"""
+        """Omitting tags/excluded_line_items in a PUT falls back to existing event values"""
         create_line_item_via_manual(date="2009-02-13", person="Person1", description="Transaction 1", amount=100)
 
         with flask_app.app_context():
@@ -616,12 +602,12 @@ class TestEventAPI:
                 "date": "2009-02-13",
                 "line_items": line_item_ids,
                 "tags": ["vacation"],
-                "is_duplicate_transaction": True,
+                "excluded_line_items": line_item_ids,
             }
         )
         event_id = event_response["id"]
 
-        # Rename without sending tags or is_duplicate_transaction
+        # Rename without sending tags or excluded_line_items
         response = test_client.put(
             f"/api/events/{event_id}",
             json={"name": "Renamed Event", "line_items": line_item_ids},
@@ -632,7 +618,7 @@ class TestEventAPI:
         data = response.get_json()["data"]
         assert data["name"] == "Renamed Event"
         assert data["tags"] == ["vacation"]
-        assert data["is_duplicate_transaction"] is True
+        assert data["excluded_line_items"] == line_item_ids
 
     def test_event_line_items_returns_associated_line_items(
         self,
@@ -673,7 +659,7 @@ class TestEventAPI:
                 "date": "2009-02-13",
                 "line_items": line_item_ids,
                 "tags": ["test"],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
         event_id = event_response["id"]
@@ -876,7 +862,7 @@ class TestEventAPI:
                 "category": "Dining",
                 "line_items": ["nonexistent-id-1", "nonexistent-id-2"],
                 "tags": [],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             },
             headers={"Authorization": "Bearer " + jwt_token},
         )
@@ -909,7 +895,7 @@ class TestEventAPI:
                     "date": "2009-02-13",
                     "line_items": [li_id],
                     "tags": [],
-                    "is_duplicate_transaction": False,
+                    "excluded_line_items": [],
                 }
             )
 
@@ -947,7 +933,7 @@ class TestEventAPI:
                     "date": "2009-02-13",
                     "line_items": [li_id],
                     "tags": [],
-                    "is_duplicate_transaction": False,
+                    "excluded_line_items": [],
                 }
             )
 
@@ -985,7 +971,7 @@ class TestEventAPI:
                 "date": "2009-02-13",
                 "line_items": [line_item_id],
                 "tags": [],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             }
         )
 
@@ -996,7 +982,7 @@ class TestEventAPI:
                 "category": "Dining",
                 "line_items": ["nonexistent-id-1"],
                 "tags": [],
-                "is_duplicate_transaction": False,
+                "excluded_line_items": [],
             },
             headers={"Authorization": "Bearer " + jwt_token},
         )

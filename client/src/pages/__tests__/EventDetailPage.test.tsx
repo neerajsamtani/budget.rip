@@ -26,7 +26,7 @@ const mockEvent = {
     date: 1640995200,
     line_items: ['line-1', 'line-2'],
     tags: ['friends'],
-    is_duplicate_transaction: false,
+    excluded_line_items: [],
 };
 
 const mockLineItems = [

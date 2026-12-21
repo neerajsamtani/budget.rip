@@ -76,5 +76,5 @@ def serialize_event(event: Event) -> Dict[str, Any]:
         "amount": amount,
         "line_items": line_item_ids,
         "tags": tag_names,
-        "is_duplicate_transaction": event.is_duplicate or False,
+        "excluded_line_items": event.excluded_line_item_ids,
     }

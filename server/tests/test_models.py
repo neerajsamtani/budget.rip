@@ -113,7 +113,6 @@ def test_event_can_link_to_line_items_via_junction_table(db_session, common_fixt
         date=datetime.now(UTC),
         description="Test Event",
         category_id=category.id,
-        is_duplicate=False,
     )
     db_session.add(event)
     db_session.commit()
@@ -142,7 +141,6 @@ def test_event_requires_valid_category_id(db_session):
             date=datetime.now(UTC),
             description="Test",
             category_id="cat_nonexistent",
-            is_duplicate=False,
         )
         db_session.add(event)
         db_session.commit()
@@ -159,7 +157,6 @@ def test_event_total_amount_sums_all_linked_line_items(db_session, common_fixtur
         date=datetime.now(UTC),
         description="Multi-item event",
         category_id=category.id,
-        is_duplicate=False,
     )
     db_session.add(event)
     db_session.commit()
@@ -200,8 +197,8 @@ def test_event_total_amount_sums_all_linked_line_items(db_session, common_fixtur
     assert event.total_amount == expected_total
 
 
-def test_duplicate_event_uses_minimum_line_item_amount_only(db_session, common_fixtures):
-    """Duplicate event uses only the minimum line item amount"""
+def test_event_ignores_excluded_amounts(db_session, common_fixtures):
+    """The excluded line item stays linked without contributing to the total"""
     category = common_fixtures["category"]
     payment_method = common_fixtures["payment_method"]
 
@@ -211,7 +208,6 @@ def test_duplicate_event_uses_minimum_line_item_amount_only(db_session, common_f
         date=datetime.now(UTC),
         description="Duplicate transaction",
         category_id=category.id,
-        is_duplicate=True,  # Mark as duplicate
     )
     db_session.add(event)
     db_session.commit()
@@ -240,14 +236,16 @@ def test_duplicate_event_uses_minimum_line_item_amount_only(db_session, common_f
         db_session.add(line_item)
         db_session.commit()
 
-        event_line_item = EventLineItem(id=generate_id("eli"), event_id=event.id, line_item_id=line_item.id)
+        event_line_item = EventLineItem(
+            id=generate_id("eli"), event_id=event.id, line_item_id=line_item.id, exclude_from_total=i == 1
+        )
         db_session.add(event_line_item)
 
     db_session.commit()
     db_session.refresh(event)
 
-    # With is_duplicate=True, should use the minimum line item amount only
-    assert event.total_amount == Decimal("100.00")
+    assert len(event.line_items) == 2
+    assert event.total_amount == Decimal("100.01")
     # Not the sum of both (200.01)
     assert event.total_amount != sum(amounts)
 
@@ -264,7 +262,6 @@ def test_deleting_event_cascades_to_junction_table(db_session, common_fixtures):
         date=datetime.now(UTC),
         description="Test Event",
         category_id=category.id,
-        is_duplicate=False,
     )
     line_item = LineItem(
         id=generate_id("li"),
@@ -342,7 +339,6 @@ def test_category_with_events_cannot_be_deleted(db_session, common_fixtures):
         date=datetime.now(UTC),
         description="Event using category",
         category_id=category.id,
-        is_duplicate=False,
     )
     db_session.add(event)
     db_session.commit()

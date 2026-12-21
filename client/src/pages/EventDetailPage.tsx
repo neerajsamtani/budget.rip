@@ -41,7 +41,7 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
     );
 }
 
-function LinkedLineItems({ lineItems, isLoading, error, returnTo }: { lineItems: LineItemInterface[]; isLoading: boolean; error: unknown; returnTo: string }) {
+function LinkedLineItems({ excluded, lineItems, isLoading, error, returnTo }: { excluded: string[]; lineItems: LineItemInterface[]; isLoading: boolean; error: unknown; returnTo: string }) {
     if (isLoading) {
         return (
             <div className="flex justify-center py-8">
@@ -66,7 +66,7 @@ function LinkedLineItems({ lineItems, isLoading, error, returnTo }: { lineItems:
                 {lineItems.map(lineItem => (
                     <LineItemCard
                         key={lineItem.id}
-                        lineItem={lineItem}
+                        lineItem={lineItem} excluded={excluded.includes(lineItem.id)}
                         detailPath={detailPath(lineItem.id)}
                     />
                 ))}
@@ -83,7 +83,7 @@ function LinkedLineItems({ lineItems, isLoading, error, returnTo }: { lineItems:
                     </TableHeader>
                     <TableBody>
                         {lineItems.map(lineItem => (
-                            <LineItem key={lineItem.id} lineItem={lineItem} detailPath={detailPath(lineItem.id)} />
+                            <LineItem key={lineItem.id} lineItem={lineItem} excluded={excluded.includes(lineItem.id)} detailPath={detailPath(lineItem.id)} />
                         ))}
                     </TableBody>
                 </Table>
@@ -244,6 +244,7 @@ export default function EventDetailPage() {
                             <section className="space-y-3">
                                 <h2 className="text-xl font-semibold text-foreground">Linked line items</h2>
                                 <LinkedLineItems
+                                    excluded={event.excluded_line_items}
                                     lineItems={lineItemsForEvent}
                                     isLoading={isLoadingLineItemsForEvent}
                                     error={lineItemsError}
@@ -270,7 +271,6 @@ export default function EventDetailPage() {
                                             <DetailRow label="Event ID">{event.id}</DetailRow>
                                             <DetailRow label="Category">{event.category}</DetailRow>
                                             <DetailRow label="Tags">{event.tags?.length ? event.tags.join(", ") : "-"}</DetailRow>
-                                            <DetailRow label="Duplicate transaction">{event.is_duplicate_transaction ? "Yes" : "No"}</DetailRow>
                                         </dl>
                                     )}
                                 </details>

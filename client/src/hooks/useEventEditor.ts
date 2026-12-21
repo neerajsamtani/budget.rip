@@ -14,7 +14,7 @@ export function useEventEditor(event: EventInterface | undefined, lineItemsForEv
   const [category, setCategory] = useState("");
   const [tags, setTags] = useState<Tag[]>([]);
   const [overrideDate, setOverrideDate] = useState("");
-  const [isDuplicateTransaction, setIsDuplicateTransaction] = useState(false);
+  const [excluded, setExcluded] = useState<string[]>([]);
   const [editingLineItemIds, setEditingLineItemIds] = useState<string[]>([]);
 
   const updateEventMutation = useUpdateEvent();
@@ -29,7 +29,7 @@ export function useEventEditor(event: EventInterface | undefined, lineItemsForEv
     setCategory(event.category);
     setTags((event.tags || []).map((tagName, index) => ({ id: `existing-${index}`, text: tagName })));
     setOverrideDate("");
-    setIsDuplicateTransaction(event.is_duplicate_transaction || false);
+    setExcluded(event.excluded_line_items);
     setEditingLineItemIds(event.line_items);
     setIsEditing(true);
   };
@@ -60,7 +60,7 @@ export function useEventEditor(event: EventInterface | undefined, lineItemsForEv
       category,
       line_items: editingLineItemIds,
       date: overrideDate || undefined,
-      is_duplicate_transaction: isDuplicateTransaction,
+      excluded_line_items: excluded,
       tags: tags.map(tag => tag.text),
     }, {
       onSuccess: () => {
@@ -81,14 +81,17 @@ export function useEventEditor(event: EventInterface | undefined, lineItemsForEv
     onAddTag: (option: Option) => {
       if (!tags.some(tag => tag.text === option.label)) setTags([...tags, { id: option.value, text: option.label }]);
     },
-    overrideDate, setOverrideDate, isDuplicateTransaction, setIsDuplicateTransaction, currentLineItems, availableLineItems,
+    overrideDate, setOverrideDate, excluded, setExcluded, currentLineItems, availableLineItems,
     lineItemOptions: availableLineItems.map(lineItem => ({
       value: lineItem.id,
       label: `${lineItem.description} - ${DateFormatter.format(lineItem.date * 1000)} (${CurrencyFormatter.format(Math.abs(lineItem.amount))})`,
     })),
-    onRemoveLineItem: (lineItemId: string) => setEditingLineItemIds(ids => ids.filter(id => id !== lineItemId)),
+    onRemoveLineItem: (lineItemId: string) => {
+      setEditingLineItemIds(ids => ids.filter(id => id !== lineItemId));
+      setExcluded(ids => ids.filter(id => id !== lineItemId));
+    },
     onAddLineItem: (lineItemId: string) => setEditingLineItemIds(ids => ids.includes(lineItemId) ? ids : [...ids, lineItemId]),
-    total: calculateEventTotal(currentLineItems, isDuplicateTransaction),
+    total: calculateEventTotal(currentLineItems, excluded),
     disableSave,
     isSaving: updateEventMutation.isPending,
     onCancel: () => setIsEditing(false),

@@ -63,7 +63,7 @@ def accept_event_suggestion(suggestion_id: str, body: EventSuggestionAcceptIn):
             "category": category.name,
             "date": serialize_datetime(line_item.date),
             "line_items": [line_item.id],
-            "is_duplicate_transaction": False,
+            "excluded_line_items": [],
             "tags": [],
         }
         event_id = upsert_event_to_postgresql(event_dict, db, user_id)

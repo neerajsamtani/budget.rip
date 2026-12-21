@@ -2850,8 +2850,8 @@ export interface components {
             line_items: string[];
             /** Tags */
             tags: string[];
-            /** Is Duplicate Transaction */
-            is_duplicate_transaction: boolean;
+            /** Excluded Line Items */
+            excluded_line_items: string[];
         };
         /** EventListResponse */
         EventListResponse: {
@@ -2884,8 +2884,8 @@ export interface components {
             line_items: string[];
             /** Tags */
             tags: string[];
-            /** Is Duplicate Transaction */
-            is_duplicate_transaction: boolean;
+            /** Excluded Line Items */
+            excluded_line_items: string[];
         };
         /** EventSingleResponse */
         EventSingleResponse: {
@@ -2905,10 +2905,10 @@ export interface components {
              */
             date?: string | null;
             /**
-             * Is Duplicate Transaction
-             * @default false
+             * Excluded Line Items
+             * @default []
              */
-            is_duplicate_transaction?: boolean;
+            excluded_line_items?: string[];
             /**
              * Tags
              * @default []
@@ -3327,10 +3327,10 @@ export interface components {
              */
             date?: string | null;
             /**
-             * Is Duplicate Transaction
+             * Excluded Line Items
              * @default null
              */
-            is_duplicate_transaction?: boolean | null;
+            excluded_line_items?: string[] | null;
             /**
              * Tags
              * @default null

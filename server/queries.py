@@ -217,7 +217,6 @@ def get_all_events(
             Event.id,
             Event.date,
             Event.description,
-            Event.is_duplicate,
             Category.name.label("category"),
         ).join(Category, Event.category_id == Category.id)
 
@@ -244,29 +243,26 @@ def get_all_events(
             db.query(
                 EventLineItem.event_id,
                 func.sum(LineItem.amount).label("total_amount"),
-                func.min(LineItem.amount).label("duplicate_amount"),
             )
             .join(LineItem, EventLineItem.line_item_id == LineItem.id)
             .filter(EventLineItem.event_id.in_(event_ids))
+            .filter(EventLineItem.exclude_from_total.is_(False))
             .group_by(EventLineItem.event_id)
             .all()
         )
-        amounts = {
-            row.event_id: {
-                "total": float(row.total_amount or 0.0),
-                "duplicate": float(row.duplicate_amount or 0.0),
-            }
-            for row in amount_rows
-        }
+        amounts = {row.event_id: float(row.total_amount) for row in amount_rows}
 
         line_item_rows = (
-            db.query(EventLineItem.event_id, EventLineItem.line_item_id)
+            db.query(EventLineItem.event_id, EventLineItem.line_item_id, EventLineItem.exclude_from_total)
             .filter(EventLineItem.event_id.in_(event_ids))
             .order_by(EventLineItem.created_at.asc(), EventLineItem.line_item_id.asc())
             .all()
         )
         line_items_by_event: Dict[str, List[str]] = {event_id: [] for event_id in event_ids}
+        excluded = {event_id: [] for event_id in event_ids}
         for row in line_item_rows:
+            if row.exclude_from_total:
+                excluded[row.event_id].append(row.line_item_id)
             line_items_by_event[row.event_id].append(row.line_item_id)
 
         tag_rows = (
@@ -286,13 +282,10 @@ def get_all_events(
                 "date": serialize_datetime(event.date),
                 "name": event.description or "",
                 "category": event.category or "Unknown",
-                "amount": amounts.get(event.id, {}).get(
-                    "duplicate" if event.is_duplicate else "total",
-                    0.0,
-                ),
+                "amount": amounts.get(event.id, 0.0),
                 "line_items": line_items_by_event[event.id],
                 "tags": tags_by_event[event.id],
-                "is_duplicate_transaction": event.is_duplicate or False,
+                "excluded_line_items": excluded[event.id],
             }
             for event in events
         ]

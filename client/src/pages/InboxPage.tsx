@@ -68,7 +68,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
     const [makeRule, setMakeRule] = useState(false);
     const [tags, setTags] = useState<Tag[]>([]);
     const [dateOverride, setDateOverride] = useState("");
-    const [isDuplicate, setIsDuplicate] = useState(false);
+    const [excluded, setExcluded] = useState<string[]>([]);
     const [splitOpen, setSplitOpen] = useState(false);
     const [splitIds, setSplitIds] = useState<string[]>([]);
     const [detailsOpen, setDetailsOpen] = useState(false);
@@ -84,7 +84,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
 
     // A transaction linked straight after creating it in Splitwise is not in the list until the refetch lands
     const linked = lineItems.filter(other => linkedIds.includes(other.id));
-    const netAmount = calculateEventTotal([lineItem, ...linked], isDuplicate && linked.length > 0);
+    const netAmount = calculateEventTotal([lineItem, ...linked], excluded);
     const category = categories.find(option => option.id === categoryId);
     // Hints can match a group as a whole (say, transfers that sum to zero), so ask again once anything is linked
     const groupIds = [lineItem.id, ...linked.map(other => other.id)];
@@ -113,7 +113,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
         // Undo would delete only the expense here, leaving friends charged in Splitwise
         const includesSplit = !!splitId || lineItemIds.some(id => splitIds.includes(id));
         // Accepting a suggestion can't carry tags or the other options, so those file as a new event instead
-        const usesOptions = tags.length > 0 || !!dateOverride || (isDuplicate && linked.length > 0);
+        const usesOptions = tags.length > 0 || !!dateOverride;
         try {
             const event = suggestion && lineItemIds.length === 1 && !usesOptions
                 ? await acceptSuggestion.mutateAsync({ suggestionId: suggestion.id, name: name.trim(), categoryId: category.id })
@@ -122,7 +122,7 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                     category: category.name,
                     line_items: lineItemIds,
                     date: dateOverride || undefined,
-                    is_duplicate_transaction: isDuplicate && linked.length > 0,
+                    excluded_line_items: excluded.filter(id => lineItemIds.includes(id)),
                     tags: tags.map(tag => tag.text),
                 });
             onDone(lineItemIds);
@@ -262,7 +262,12 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                     name={name.trim()}
                     linkedIds={linkedIds}
                     onLink={id => setLinkedIds(ids => [...ids, id])}
-                    onUnlink={id => setLinkedIds(ids => ids.filter(linkedId => linkedId !== id))}
+                    excluded={excluded}
+                    setExcluded={setExcluded}
+                    onUnlink={id => {
+                        setLinkedIds(ids => ids.filter(linkedId => linkedId !== id));
+                        setExcluded(ids => linkedIds.length === 1 ? [] : ids.filter(other => other !== id));
+                    }}
                     fileTotal={canFile ? netAmount : undefined}
                     onSplit={(id, andFile) => {
                         setSplitIds(ids => [...ids, id]);
@@ -292,10 +297,10 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                     </div>
                 )}
 
-                <details className="group rounded-lg border" open={tags.length > 0 || !!dateOverride || isDuplicate || undefined}>
+                <details className="group rounded-lg border" open={tags.length > 0 || !!dateOverride || undefined}>
                     <summary className="cursor-pointer select-none px-4 py-3 text-sm text-muted-foreground">
                         More options
-                        {(tags.length > 0 || dateOverride || isDuplicate) && <span className="ml-2 text-foreground">· in use</span>}
+                        {(tags.length > 0 || dateOverride) && <span className="ml-2 text-foreground">· in use</span>}
                     </summary>
                     <div className="space-y-5 border-t p-4">
                         <TagsField
@@ -310,13 +315,6 @@ function FileForm({ lineItem, lineItems, footerExtras, mobile = false, onDone }:
                             <Label htmlFor="inbox-date" className="text-sm font-medium text-foreground">Date (if not the transaction's)</Label>
                             <Input id="inbox-date" type="date" value={dateOverride} onChange={event => setDateOverride(event.target.value)} className="h-10 text-base" />
                         </div>
-                        <label className={cn("flex items-start gap-3 text-sm", linked.length === 0 ? "cursor-not-allowed opacity-50" : "cursor-pointer")}>
-                            <Checkbox className="mt-0.5" checked={isDuplicate} disabled={linked.length === 0} onCheckedChange={checked => setIsDuplicate(checked === true)} />
-                            <span>
-                                Same purchase recorded twice
-                                <span className="block text-xs text-muted-foreground">Count one of the linked transactions instead of adding them up</span>
-                            </span>
-                        </label>
                     </div>
                 </details>
 
