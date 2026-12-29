@@ -26,6 +26,7 @@ export const queryKeys = {
   eventLineItems: (eventId: string) => ['eventLineItems', eventId] as const,
   monthlyBreakdown: () => ['monthlyBreakdown'] as const,
   connectedAccounts: () => ['connectedAccounts'] as const,
+  investments: (id: string) => ['investments', id] as const,
   netWorth: (start: string, end: string) => ['netWorth', start, end] as const,
   accountsAndBalances: () => ['accountsAndBalances'] as const,
   paymentMethods: () => ['paymentMethods'] as const,
@@ -448,7 +449,7 @@ export function useRefreshAllData(): UseMutationResult<LineItemInterface[], Erro
     onSuccess: (unfiled) => {
       queryClient.setQueryData(queryKeys.unfiledLineItems(), unfiled);
       queryClient.invalidateQueries({ queryKey: ['lineItems', 'pages'] });
-      invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'netWorth', 'events', 'monthlyBreakdown', 'recentCategoryCounts']);
+      invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'netWorth', 'investments', 'events', 'monthlyBreakdown', 'recentCategoryCounts']);
     },
   });
 }
@@ -462,7 +463,7 @@ export function useRefreshAccount(): UseMutationResult<void, Error, RefreshAccou
     mutationFn: async (data: RefreshAccountData) => {
       await axiosInstance.post('api/refresh/account', data);
     },
-    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'netWorth', 'lineItems'], ['events', 'monthlyBreakdown']),
+    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'netWorth', 'investments', 'lineItems'], ['events', 'monthlyBreakdown']),
   });
 }
 
@@ -473,7 +474,7 @@ export function useSubscribeToAccount(): UseMutationResult<void, Error, string> 
     mutationFn: async (accountId: string) => {
       await axiosInstance.post('api/subscribe_to_account', { account_id: accountId } satisfies Schemas['SubscribeIn']);
     },
-    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'netWorth']),
+    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'netWorth', 'investments']),
   });
 }
 
@@ -670,5 +671,29 @@ export function useValidateCelExpression(): UseMutationResult<Schemas['CelValida
       const response = await axiosInstance.post<Schemas['CelValidationResponse']>('api/event-hints/validate', { cel_expression: celExpression });
       return response.data.data;
     },
+  });
+}
+
+export type InvestmentHistory = Schemas['InvestmentResponse']['data'];
+
+export function useInvestments(id: string) {
+  return useQuery({
+    queryKey: queryKeys.investments(id),
+    queryFn: async () => (await axiosInstance.get<Schemas['InvestmentResponse']>(`api/investments/${id}`)).data.data,
+  });
+}
+
+export function useFidelityImport(id: string) {
+  const client = useQueryClient();
+  const path = `api/investments/${id}/import`;
+  return useMutation({
+    mutationFn: async (file: File | null) => {
+      if (file && file.size > 5_000_000) throw new Error('Choose an export under 5 MB.');
+      const response = file
+        ? await axiosInstance.post<{ message: string }>(path, { csv: await file.text() })
+        : await axiosInstance.delete<{ message: string }>(path);
+      return response.data.message;
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.investments(id) }),
   });
 }

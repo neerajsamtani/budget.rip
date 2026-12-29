@@ -36,3 +36,25 @@ stripe.api_version = STRIPE_API_VERSION
 stripe_client = stripe.StripeClient(
     api_key=STRIPE_API_KEY, stripe_version=STRIPE_API_VERSION, http_client=stripe.default_http_client
 )
+
+
+def daily_prices(symbol, start, end):
+    import requests
+
+    from constants import TIINGO_API_KEY
+
+    if SANDBOX:
+        from sandbox.fakes import fake_daily_prices
+
+        return fake_daily_prices(symbol, start, end)
+    if not TIINGO_API_KEY:
+        return []
+    response = requests.get(
+        f"https://api.tiingo.com/tiingo/daily/{symbol.replace('.', '-')}/prices",
+        headers={"Authorization": f"Token {TIINGO_API_KEY}"},
+        params={"startDate": start.isoformat(), "endDate": end.isoformat()},
+        timeout=(3, 8),
+        allow_redirects=False,
+    )
+    response.raise_for_status()
+    return response.json()

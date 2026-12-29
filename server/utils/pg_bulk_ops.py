@@ -601,3 +601,24 @@ def store_balance_history(db, account_id: str, balances: list) -> None:
     account.balance_as_of = as_of
     account.currency = next(iter(latest.current)) if len(latest.current) == 1 else None
     account.latest_balance = Decimal(latest.current["usd"]) / 100 if account.currency == "usd" else None
+
+
+def store_prices(db, symbol, start, prices):
+    from models.sql_models import Security, SecurityPrice
+
+    security = db.query(Security).filter_by(symbol=symbol).with_for_update().first()
+    if security is None:
+        db.add(Security(symbol=symbol, history_start=start))
+        db.flush()
+    else:
+        security.history_start = min(start, security.history_start)
+    existing = {
+        p.price_date: p for p in db.query(SecurityPrice).filter_by(symbol=symbol).filter(SecurityPrice.price_date >= start)
+    }
+    for day, (close, split) in prices.items():
+        row = existing.get(day)
+        if row is None:
+            row = SecurityPrice(symbol=symbol, price_date=day)
+            db.add(row)
+        row.close = close
+        row.split_factor = split

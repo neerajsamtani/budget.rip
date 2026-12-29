@@ -2102,6 +2102,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/investments/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    account_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvestmentResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories/{category_id}": {
         parameters: {
             query?: never;
@@ -2549,6 +2612,122 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/investments/{account_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    account_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["FidelityFile"];
+                };
+            };
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
+        /** Clear Import */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    account_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -3760,6 +3939,68 @@ export interface components {
         SplitwiseCurrentUserResponse: {
             data: components["schemas"]["SplitwiseCurrentUserResponse.SplitwiseCurrentUserOut"];
         };
+        /** Activity */
+        "InvestmentResponse.Activity": {
+            /** Date */
+            date: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "Deposit" | "Withdrawal" | "Buy" | "Sell" | "Dividend" | "Reinvestment" | "Core transfer" | "Fee" | "Other";
+            /** Symbol */
+            symbol: string;
+            /** Amount Minor */
+            amount_minor: number;
+            /** Quantity */
+            quantity: string | null;
+            /** Price */
+            price: string | null;
+            /** Cost Basis */
+            cost_basis: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "Stripe" | "Fidelity" | "Both";
+            /** Description */
+            description: string;
+        };
+        /** DailyPrice */
+        "InvestmentResponse.DailyPrice": {
+            /** Date */
+            date: string;
+            /** Close */
+            close: number;
+            /** Split Factor */
+            split_factor: number;
+        };
+        /** InvestmentBalance */
+        "InvestmentResponse.InvestmentBalance": {
+            /** Date */
+            date: string;
+            /** Value */
+            value: number;
+        };
+        /** InvestmentHistory */
+        "InvestmentResponse.InvestmentHistory": {
+            /** Pricing Enabled */
+            pricing_enabled: boolean;
+            /** Prices */
+            prices: {
+                [key: string]: components["schemas"]["InvestmentResponse.DailyPrice"][];
+            };
+            /** Balances */
+            balances: components["schemas"]["InvestmentResponse.InvestmentBalance"][];
+            /** Activity */
+            activity: components["schemas"]["InvestmentResponse.Activity"][];
+            /** Imported */
+            imported: number;
+        };
+        /** InvestmentResponse */
+        InvestmentResponse: {
+            data: components["schemas"]["InvestmentResponse.InvestmentHistory"];
+        };
         /** CategoryUpdateIn */
         CategoryUpdateIn: {
             /**
@@ -3890,6 +4131,11 @@ export interface components {
         /** RelinkResponse */
         RelinkResponse: {
             data: components["schemas"]["RelinkResponse.RelinkOut"];
+        };
+        /** FidelityFile */
+        FidelityFile: {
+            /** Csv */
+            csv: string;
         };
         /**
          * EventSuggestionAcceptIn

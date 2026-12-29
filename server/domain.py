@@ -193,3 +193,53 @@ def delete_manual_transaction(transaction_id: str) -> bool:
     except Exception as e:
         logger.error(f"Failed to delete manual transaction {transaction_id}: {e}")
         raise
+
+
+def import_fidelity(db, account, contents):
+    from models.sql_models import FidelityImport
+    from resources.schemas.investments import Activity
+    from utils.investments import merge_import, parse_fidelity
+
+    new = parse_fidelity(contents, account.last4)
+    saved = db.get(FidelityImport, account.id)
+    previous = [Activity(**row) for row in saved.activity] if saved else []
+    rows = merge_import(previous, new)
+    db.merge(FidelityImport(account_id=account.id, activity=[row.model_dump() for row in rows]))
+    return len(rows) - len(previous)
+
+
+def refresh_investment_prices():
+    """Best effort. Never hold a database connection during a provider request."""
+    from datetime import UTC, date, datetime
+
+    from clients import daily_prices
+    from constants import SANDBOX, TIINGO_API_KEY
+    from models.database import SessionLocal
+    from queries import price_refresh_ranges
+    from utils.pg_bulk_ops import store_prices
+
+    if not (SANDBOX or TIINGO_API_KEY):
+        return
+    today = datetime.now(UTC).date()
+    try:
+        with SessionLocal() as db:
+            ranges = price_refresh_ranges(db, today)
+    except Exception:
+        logger.exception("Could not load investment price ranges")
+        return
+
+    for symbol, start in ranges.items():
+        try:
+            prices = {}
+            for row in daily_prices(symbol, start, today):
+                day = date.fromisoformat(row["date"][:10])
+                close = Decimal(str(row["close"]))
+                split = Decimal(str(row["splitFactor"]))
+                if not start <= day <= today or not close.is_finite() or not split.is_finite() or min(close, split) <= 0:
+                    raise ValueError("Invalid daily price")
+                prices[day] = close, split
+            if prices:
+                with SessionLocal.begin() as db:
+                    store_prices(db, symbol, start, prices)
+        except Exception as exc:
+            logger.warning("Price refresh failed for %s (%s). Keeping cached history.", symbol, type(exc).__name__)

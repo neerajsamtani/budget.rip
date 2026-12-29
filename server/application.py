@@ -32,12 +32,14 @@ from constants import (
     TESTING,
     VENMO_ACCESS_TOKEN,
 )
+from domain import refresh_investment_prices
 from queries import get_all_bank_accounts, get_user_by_id
 from resources.auth import auth_blueprint
 from resources.category import categories_blueprint
 from resources.event import events_blueprint
 from resources.event_hint import event_hints_blueprint
 from resources.event_suggestion import event_suggestions_blueprint
+from resources.investments import investments
 from resources.line_item import all_line_items, line_items_blueprint
 from resources.manual_transaction import manual_transaction_blueprint
 from resources.monthly_breakdown import monthly_breakdown_blueprint
@@ -128,6 +130,7 @@ application.register_blueprint(venmo_blueprint)
 application.register_blueprint(splitwise_blueprint)
 application.register_blueprint(manual_transaction_blueprint)
 application.register_blueprint(stripe_blueprint)
+application.register_blueprint(investments)
 application.register_blueprint(tags_blueprint)
 application.register_blueprint(event_hints_blueprint)
 application.register_blueprint(event_suggestions_blueprint)
@@ -295,6 +298,7 @@ def refresh_all() -> None:
     refresh_splitwise()
     refresh_venmo()
     refresh_stripe()
+    refresh_investment_prices()
 
 
 def create_consistent_line_items() -> None:

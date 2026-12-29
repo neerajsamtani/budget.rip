@@ -4,11 +4,14 @@ import { useSearchParams } from "react-router-dom";
 import TransactionsLedger from "../components/TransactionsLedger";
 import ConnectedAccountsPage from "./ConnectedAccountsPage";
 
-type View = "accounts" | "transactions";
+const Investments = React.lazy(() => import("@/components/Investments"));
+
+type View = "accounts" | "transactions" | "investments";
 
 export default function AccountsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
-    const view: View = searchParams.get("view") === "transactions" ? "transactions" : "accounts";
+    const requested = searchParams.get("view");
+    const view: View = requested === "transactions" || requested === "investments" ? requested : "accounts";
 
     return (
         <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 md:px-8 md:py-10">
@@ -17,11 +20,12 @@ export default function AccountsPage() {
                 <Segmented<View>
                     label="Show"
                     value={view}
-                    options={[["accounts", "Accounts"], ["transactions", "Transactions"]]}
+                    options={[["accounts", "Accounts"], ["transactions", "Transactions"], ["investments", "Investments"]]}
                     onChange={next => setSearchParams(next === "accounts" ? {} : { view: next }, { replace: true })}
                 />
             </div>
-            {view === "accounts" ? <ConnectedAccountsPage /> : <TransactionsLedger />}
+            {view === "accounts" ? <ConnectedAccountsPage /> : view === "transactions" ? <TransactionsLedger /> :
+                <React.Suspense fallback={<p>Loading investments…</p>}><Investments /></React.Suspense>}
         </div>
     );
 }

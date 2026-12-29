@@ -130,6 +130,8 @@ class FakeStripeHTTPClient(stripe.HTTPClient):
                 change = (
                     -(days // 14) * 35000 + (days % 14) * 950 if account_id == "fca_sandbox_checking" else days % 30 * 1500
                 )
+                if account_id == "fca_sandbox_fidelity":
+                    change = -days * 250 - (100_000 if days > 60 else 0) + days % 7 * 475
                 balances.append(
                     {
                         "id": f"day_{days}",
@@ -143,3 +145,14 @@ class FakeStripeHTTPClient(stripe.HTTPClient):
 
     def close(self):
         pass
+
+
+def fake_daily_prices(symbol, start, end):
+    rows = []
+    day = start
+    while day <= end:
+        if day.weekday() < 5:
+            close = (510 if symbol == "VOO" else 30) + day.toordinal() % 10
+            rows.append({"date": day.isoformat(), "close": close, "splitFactor": 1})
+        day += timedelta(days=1)
+    return rows

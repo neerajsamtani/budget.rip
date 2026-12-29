@@ -36,6 +36,7 @@ from resources.category import categories_blueprint
 from resources.event import events_blueprint
 from resources.event_hint import event_hints_blueprint
 from resources.event_suggestion import event_suggestions_blueprint
+from resources.investments import investments
 from resources.line_item import line_items_blueprint
 from resources.manual_transaction import manual_transaction_blueprint
 from resources.monthly_breakdown import monthly_breakdown_blueprint
@@ -120,6 +121,7 @@ def flask_app():
     app.register_blueprint(monthly_breakdown_blueprint)
     app.register_blueprint(splitwise_blueprint)
     app.register_blueprint(stripe_blueprint)
+    app.register_blueprint(investments)
     app.register_blueprint(tags_blueprint)
     app.register_blueprint(venmo_blueprint)
 

@@ -57,3 +57,5 @@ CORS_ALLOWED_ORIGINS = os.getenv("CORS_ALLOWED_ORIGINS", "http://dev.localhost:5
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 SMALLEST_EPOCH_TIME = float(0)
 LARGEST_EPOCH_TIME = float(9999999999)
+
+TIINGO_API_KEY = "" if SANDBOX or TESTING else os.getenv("TIINGO_API_KEY", "").strip()

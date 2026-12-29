@@ -32,8 +32,17 @@ BANK_ACCOUNTS = [
         "last4": "2222",
         "status": "active",
     },
+    {
+        "id": "fca_sandbox_fidelity",
+        "object": "financial_connections.account",
+        "category": "investment",
+        "institution_name": "Fidelity Investments",
+        "display_name": "Individual",
+        "last4": "3333",
+        "status": "active",
+    },
 ]
-BALANCES_IN_CENTS = {"fca_sandbox_checking": 482_315, "fca_sandbox_credit": -64_210}
+BALANCES_IN_CENTS = {"fca_sandbox_fidelity": 1_200_000, "fca_sandbox_checking": 482_315, "fca_sandbox_credit": -64_210}
 
 # (description, merchant, account, every_n_days, first_day_ago, cents range, personal_finance labels, event name, category)
 # Positive cents are money in. Labels of None mean Stripe gave no confident classification.
@@ -189,6 +198,25 @@ def _build():
             )
             if days_ago > REVIEW_WINDOW_DAYS:
                 events[source_id] = (name, category)
+
+    for days, description, amount in [
+        (60, "DIRECT DEPOSIT Sandbox Bank", 100_000),
+        (59, "REDEMPTION FROM CORE ACCOUNT (SPAXX) (Cash)", 100_000),
+        (59, "YOU BOUGHT INDEX FUND (VOO) (Cash)", -100_000),
+        (30, "DIVIDEND RECEIVED INDEX FUND (VOO) (Cash)", 2_500),
+    ]:
+        stripe_transactions.append(
+            {
+                **stripe_transactions[0],
+                "account": "fca_sandbox_fidelity",
+                "id": f"fctxn_invest_{len(stripe_transactions)}",
+                "description": description,
+                "amount": amount,
+                "transacted_at": int((today - timedelta(days=days)).timestamp()),
+                "classifications": [],
+                "enrichments": {},
+            }
+        )
 
     # A pending charge, which the real refresh skips until it posts
     stripe_transactions.append(

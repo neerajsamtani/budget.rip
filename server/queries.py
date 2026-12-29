@@ -444,3 +444,95 @@ def get_net_worth_history(start: date, end: date) -> dict:
                 }
             )
         return result
+
+
+def investment_activity(db, account_id):
+    from models.sql_models import FidelityImport, Transaction
+    from resources.schemas.investments import Activity
+    from utils.investments import activity, reconcile
+
+    transactions = (
+        db.query(Transaction.transaction_date, Transaction.source_data)
+        .filter(Transaction.source == "stripe_api", Transaction.source_data["account"].as_string() == account_id)
+        .order_by(Transaction.transaction_date, Transaction.id)
+    )
+    stripe = []
+    for day, raw in transactions:
+        if raw.get("status") != "posted":
+            continue
+        if raw.get("currency", "usd") != "usd":
+            raise ValueError("Only USD transactions are supported.")
+        if day.tzinfo:
+            day = day.astimezone(UTC)
+        stripe.append(activity(day.date().isoformat(), raw["description"], raw["amount"]))
+    saved = db.get(FidelityImport, account_id)
+    imported = [Activity(**row) for row in saved.activity] if saved else []
+    return reconcile(stripe, imported), len(imported)
+
+
+def investment_history(db, account_id):
+    from datetime import timedelta
+
+    from constants import SANDBOX, TIINGO_API_KEY
+    from models.sql_models import BankAccountBalance, SecurityPrice
+    from utils.investments import traded_symbols
+
+    balances = db.query(BankAccountBalance).filter_by(account_id=account_id).order_by(BankAccountBalance.balance_date).all()
+    if any(b.currency != "usd" for b in balances):
+        raise ValueError("Only USD balances are supported.")
+    activity, imported = investment_activity(db, account_id)
+    starts = traded_symbols(activity)
+    prices = {symbol: [] for symbol in starts}
+    if starts:
+        quotes = (
+            db.query(SecurityPrice)
+            .filter(
+                SecurityPrice.symbol.in_(starts),
+                SecurityPrice.price_date >= date.fromisoformat(min(starts.values())) - timedelta(days=7),
+            )
+            .order_by(SecurityPrice.price_date)
+        )
+        for quote in quotes:
+            prices[quote.symbol].append(
+                {"date": quote.price_date.isoformat(), "close": float(quote.close), "split_factor": float(quote.split_factor)}
+            )
+    return {
+        "pricing_enabled": SANDBOX or bool(TIINGO_API_KEY),
+        "prices": prices,
+        "balances": [{"date": b.balance_date.isoformat(), "value": b.amount_minor} for b in balances],
+        "activity": activity,
+        "imported": imported,
+    }
+
+
+def price_refresh_ranges(db, today):
+    from datetime import timedelta
+
+    from models.sql_models import BankAccount, Security, SecurityPrice
+    from utils.investments import traded_symbols
+
+    accounts = db.query(BankAccount.id).filter(
+        BankAccount.status == "active", BankAccount.institution_name.ilike("%fidelity%")
+    )
+    starts = {}
+    for (account_id,) in accounts:
+        try:
+            activity, _ = investment_activity(db, account_id)
+        except ValueError:
+            continue
+        for symbol, first in traded_symbols(activity).items():
+            start = date.fromisoformat(first) - timedelta(days=7)
+            starts[symbol] = min(starts.get(symbol, start), start)
+
+    # Older CSV imports extend coverage backwards. Recheck a week for late corrections.
+    for symbol, earliest, latest in (
+        db.query(Security.symbol, Security.history_start, func.max(SecurityPrice.price_date))
+        .join(SecurityPrice)
+        .group_by(Security.symbol, Security.history_start)
+    ):
+        if symbol in starts and earliest <= starts[symbol]:
+            if latest >= today:
+                del starts[symbol]
+            else:
+                starts[symbol] = max(earliest, latest - timedelta(days=7))
+    return starts

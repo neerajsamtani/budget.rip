@@ -299,3 +299,28 @@ class EventSuggestion(Base):
     line_item = relationship("LineItem")
     event_hint = relationship("EventHint")
     category = relationship("Category")
+
+
+class FidelityImport(Base):
+    """Normalized activity only. The original file can contain full account numbers."""
+
+    __tablename__ = "fidelity_imports"
+
+    account_id = Column(String(255), ForeignKey("bank_accounts.id", ondelete="CASCADE"), primary_key=True)
+    activity = Column(JSON, nullable=False)
+
+
+class Security(Base):
+    __tablename__ = "securities"
+
+    symbol = Column(String(12), primary_key=True)
+    history_start = Column(Date, nullable=False)
+
+
+class SecurityPrice(Base):
+    __tablename__ = "security_prices"
+
+    symbol = Column(String(12), ForeignKey("securities.symbol", ondelete="CASCADE"), primary_key=True)
+    price_date = Column(Date, primary_key=True)
+    close = Column(DECIMAL(22, 10), nullable=False)
+    split_factor = Column(DECIMAL(22, 10), nullable=False)
