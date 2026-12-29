@@ -6,8 +6,10 @@ from sqlalchemy import (
     DECIMAL,
     JSON,
     TIMESTAMP,
+    BigInteger,
     Boolean,
     Column,
+    Date,
     Enum,
     ForeignKey,
     Index,
@@ -49,6 +51,16 @@ class BankAccount(Base):
         default=lambda: datetime.now(UTC),
         onupdate=lambda: datetime.now(UTC),
     )
+
+
+class BankAccountBalance(Base):
+    __tablename__ = "bank_account_balances"
+
+    account_id = Column(String(255), ForeignKey("bank_accounts.id", ondelete="CASCADE"), primary_key=True)
+    balance_date = Column(Date, primary_key=True)
+    currency = Column(String(3), primary_key=True)
+    amount_minor = Column(BigInteger, nullable=False)
+    as_of = Column(TIMESTAMP(timezone=True), nullable=False)
 
 
 class User(Base):

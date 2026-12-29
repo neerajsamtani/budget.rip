@@ -986,7 +986,7 @@ class TestAccountBalances:
             mock_balance_data.as_of = 1700000000
 
             mock_balances = mocker.Mock()
-            mock_balances.data = [mock_balance_data]
+            mock_balances.auto_paging_iter.return_value = iter([mock_balance_data])
 
             mock_stripe_client = mocker.patch("resources.stripe.stripe_client")
             mock_stripe_client.v1.financial_connections.accounts.inferred_balances.list.return_value = mock_balances

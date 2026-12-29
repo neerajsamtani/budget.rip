@@ -1281,6 +1281,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/net_worth_history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Net Worth History Api */
+        get: {
+            parameters: {
+                query: {
+                    start: string;
+                    end: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NetWorthResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationError"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HTTPError"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/create-fc-session": {
         parameters: {
             query?: never;
@@ -3377,6 +3441,28 @@ export interface components {
         SplitwiseFriendListResponse: {
             /** Data */
             data: components["schemas"]["SplitwiseFriendListResponse.SplitwiseFriendOut"][];
+        };
+        /** NetWorthHistory */
+        "NetWorthResponse.NetWorthHistory": {
+            /** Account Count */
+            account_count: number;
+            /** Unsupported Currency */
+            unsupported_currency: boolean;
+            /** Points */
+            points: components["schemas"]["NetWorthResponse.NetWorthPoint"][];
+        };
+        /** NetWorthPoint */
+        "NetWorthResponse.NetWorthPoint": {
+            /** Date */
+            date: string;
+            /** Total Minor */
+            total_minor: number | null;
+            /** Source Date */
+            source_date: string | null;
+        };
+        /** NetWorthResponse */
+        NetWorthResponse: {
+            data: components["schemas"]["NetWorthResponse.NetWorthHistory"];
         };
         /** SessionOut */
         "SessionResponse.SessionOut": {

@@ -16,6 +16,8 @@ import { Body, H4 } from "../components/ui/typography";
 import { ConnectedAccount, StripeAccount, useAccountsAndBalances, useConnectedAccounts, useCreateFinancialConnectionsSession, useRefreshAccount, useRelinkAccount, useSubscribeToAccount } from "../hooks/useApi";
 import { CurrencyFormatter, DateFormatter } from "../utils/formatters";
 
+const NetWorthChart = React.lazy(() => import("@/components/charts/NetWorthChart"));
+
 const BALANCE_OUTDATED_AFTER_DAYS = 7;
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
@@ -108,7 +110,7 @@ export default function ConnectedAccountsPage() {
 
     const activeBalanceEntries = Object.values(balances).filter(account => account.status === "active")
     const hasMissingActiveBalance = activeBalanceEntries.some(account => (
-        typeof account.balance !== "number" || !Number.isFinite(account.balance)
+        typeof account.balance !== "number" || !Number.isFinite(account.balance) || (account.currency && account.currency !== "usd")
     )) || activeStripeAccounts.some(account => {
         const balance = balances[account.id]?.balance
         return typeof balance !== "number" || !Number.isFinite(balance)
@@ -562,7 +564,7 @@ export default function ConnectedAccountsPage() {
                         </Table>
                     </div>
 
-                    <div className="bg-muted rounded-lg p-4 md:p-6">
+                    <section aria-label="Net worth history" className="rounded-xl border bg-white p-4 md:p-6">
                         <H4>
                             Net Worth:{" "}
                             {netWorth != null ? (
@@ -573,7 +575,10 @@ export default function ConnectedAccountsPage() {
                                 <span className="text-muted-foreground">Not available</span>
                             )}
                         </H4>
-                    </div>
+                        <React.Suspense fallback={<Spinner size="md" />}>
+                            <NetWorthChart />
+                        </React.Suspense>
+                    </section>
 
                     <div className="space-y-4">
                         <H4>Inactive Accounts</H4>

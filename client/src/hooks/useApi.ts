@@ -26,6 +26,7 @@ export const queryKeys = {
   eventLineItems: (eventId: string) => ['eventLineItems', eventId] as const,
   monthlyBreakdown: () => ['monthlyBreakdown'] as const,
   connectedAccounts: () => ['connectedAccounts'] as const,
+  netWorth: (start: string, end: string) => ['netWorth', start, end] as const,
   accountsAndBalances: () => ['accountsAndBalances'] as const,
   paymentMethods: () => ['paymentMethods'] as const,
   splitwiseFriends: () => ['splitwiseFriends'] as const,
@@ -247,6 +248,16 @@ export function useConnectedAccounts(): UseQueryResult<ConnectedAccount[]> {
   });
 }
 
+export function useNetWorth(start: string, end: string) {
+  return useQuery({
+    queryKey: queryKeys.netWorth(start, end),
+    queryFn: async () => {
+      const response = await axiosInstance.get<Schemas['NetWorthResponse']>('api/net_worth_history', { params: { start, end } });
+      return response.data.data;
+    },
+  });
+}
+
 export function useAccountsAndBalances(): UseQueryResult<AccountsAndBalances> {
   return useQuery({
     queryKey: queryKeys.accountsAndBalances(),
@@ -437,7 +448,7 @@ export function useRefreshAllData(): UseMutationResult<LineItemInterface[], Erro
     onSuccess: (unfiled) => {
       queryClient.setQueryData(queryKeys.unfiledLineItems(), unfiled);
       queryClient.invalidateQueries({ queryKey: ['lineItems', 'pages'] });
-      invalidate(queryClient, ['events', 'monthlyBreakdown', 'recentCategoryCounts']);
+      invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'netWorth', 'events', 'monthlyBreakdown', 'recentCategoryCounts']);
     },
   });
 }
@@ -451,7 +462,7 @@ export function useRefreshAccount(): UseMutationResult<void, Error, RefreshAccou
     mutationFn: async (data: RefreshAccountData) => {
       await axiosInstance.post('api/refresh/account', data);
     },
-    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'lineItems'], ['events', 'monthlyBreakdown']),
+    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'netWorth', 'lineItems'], ['events', 'monthlyBreakdown']),
   });
 }
 
@@ -462,7 +473,7 @@ export function useSubscribeToAccount(): UseMutationResult<void, Error, string> 
     mutationFn: async (accountId: string) => {
       await axiosInstance.post('api/subscribe_to_account', { account_id: accountId } satisfies Schemas['SubscribeIn']);
     },
-    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances']),
+    onSuccess: () => invalidate(queryClient, ['connectedAccounts', 'accountsAndBalances', 'netWorth']),
   });
 }
 
