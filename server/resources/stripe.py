@@ -1,4 +1,5 @@
 import logging
+from datetime import UTC, datetime
 from typing import Any, Dict, List, Optional
 
 import requests  # Still needed for Authorization endpoint (not yet in SDK)
@@ -19,6 +20,7 @@ from helpers import cents_to_dollars, flip_amount
 from models.database import SessionLocal
 from queries import (
     get_all_bank_accounts,
+    get_net_worth_history,
     get_transactions,
 )
 from resources.line_item import LineItem
@@ -27,6 +29,8 @@ from resources.schemas.stripe import (
     AccountBalancesResponse,
     BankAccountListResponse,
     BankAccountsIn,
+    NetWorthQuery,
+    NetWorthResponse,
     RelinkResponse,
     SessionResponse,
     SubscribeIn,
@@ -38,6 +42,7 @@ from utils.pg_bulk_ops import (
     bulk_upsert_line_items,
     bulk_upsert_transactions,
     payment_method_names_by_account_id,
+    store_balance_history,
 )
 
 logger = logging.getLogger(__name__)
@@ -86,64 +91,36 @@ def check_can_relink(account: stripe.financial_connections.Account) -> bool:
 
 
 def refresh_account_balances(account_ids: Optional[List[str]] = None) -> int:
-    """
-    Fetch and store latest balance for Stripe accounts (best-effort operation).
-
-    Solves N+1 problem: Previously fetched balances via N individual Stripe API
-    calls during page load. Now pre-fetches and stores on account records.
-
-    Best-effort: Balance refresh failures are logged but don't break parent operations
-    (account/transaction refresh). Balances are supplementary data.
-
-    Args:
-        account_ids: Optional list of specific account IDs to refresh. If None, refreshes all accounts.
-
-    Returns:
-        Count of accounts updated with balance info
-    """
-    from datetime import datetime, timezone
-
-    if account_ids:
-        all_accounts = get_all_bank_accounts(None)
-        accounts = [acc for acc in all_accounts if acc["id"] in account_ids]
-    else:
-        accounts = get_all_bank_accounts(None)
+    """Reconcile all available days, including corrections to previously inferred balances."""
+    if account_ids is None:
+        account_ids = [account["id"] for account in get_all_bank_accounts(None)]
 
     updated_count = 0
-
-    for account in accounts:
-        account_id = account["id"]
-
+    for account_id in account_ids:
         try:
-            logger.info(f"Fetching latest balance for account {account_id}")
-
-            # Fetch latest balance only (limit=1)
-            balances = stripe_client.v1.financial_connections.accounts.inferred_balances.list(
-                account=account_id,
-                params={"limit": 1},
+            page = stripe_client.v1.financial_connections.accounts.inferred_balances.list(
+                account=account_id, params={"limit": 100}
             )
-
-            if balances.data:
-                balance_data = balances.data[0]
-                # Stripe inferred balances support multiple currencies
-                currency = next(iter(balance_data.current.keys()))
-                balance_cents = balance_data.current[currency]
-
-                account["currency"] = currency
-                account["latest_balance"] = balance_cents / 100  # Convert from cents
-                account["balance_as_of"] = datetime.fromtimestamp(balance_data.as_of, tz=timezone.utc)
-
+            balances = list(page.auto_paging_iter())
+            if balances:
                 with SessionLocal.begin() as db:
-                    bulk_upsert_bank_accounts(db, [account])
-
+                    store_balance_history(db, account_id, balances)
                 updated_count += 1
-                logger.info(f"Updated balance for account {account_id}: {balance_cents / 100} {currency}")
-
-        except Exception as e:
-            logger.error(f"Error fetching balance for account {account_id}: {e}")
-            # Continue with other accounts even if one fails
-
+        except Exception:
+            # A failed page must leave this account intact and let the others sync.
+            logger.exception("Could not refresh balance history for %s", account_id)
     return updated_count
+
+
+@stripe_blueprint.get("/api/net_worth_history")
+@stripe_blueprint.input(NetWorthQuery, location="query", arg_name="query")
+@stripe_blueprint.output(NetWorthResponse)
+@stripe_blueprint.doc(security=SECURITY, responses=ERROR_RESPONSES)
+@jwt_required()
+def net_worth_history_api(query: NetWorthQuery):
+    if query.start > query.end or query.end > datetime.now(UTC).date() or (query.end - query.start).days > 3660:
+        abort(400, message="Choose an ordered date range of up to 10 years ending by today.")
+    return {"data": get_net_worth_history(query.start, query.end)}
 
 
 @stripe_blueprint.get("/api/refresh/stripe")

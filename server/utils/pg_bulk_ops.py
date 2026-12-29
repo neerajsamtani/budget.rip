@@ -566,3 +566,38 @@ def upsert_user(user_data: Dict[str, Any]) -> bool:
         _seed_default_categories(db_session, user_id)
 
     return True
+
+
+def store_balance_history(db, account_id: str, balances: list) -> None:
+    from models.sql_models import BankAccountBalance
+
+    def utc(timestamp: datetime) -> datetime:
+        # SQLite returns naive timestamps, PostgreSQL may use a non-UTC session zone.
+        return timestamp.astimezone(UTC) if timestamp.tzinfo else timestamp.replace(tzinfo=UTC)
+
+    # Serialize overlapping manual and scheduled refreshes for this account.
+    account = db.query(BankAccount).filter_by(id=account_id).with_for_update().one()
+    rows = {(r.balance_date, r.currency): r for r in db.query(BankAccountBalance).filter_by(account_id=account_id)}
+    for balance in balances:
+        as_of = datetime.fromtimestamp(balance.as_of, UTC)
+        for currency, amount in balance.current.items():
+            key = (as_of.date(), currency)
+            row = rows.get(key)
+            if row is None:
+                row = BankAccountBalance(account_id=account_id, balance_date=key[0], currency=currency)
+                rows[key] = row
+                db.add(row)
+            elif utc(row.as_of) > as_of:
+                continue
+            row.amount_minor = amount
+            row.as_of = as_of
+
+    latest = max((b for b in balances if b.current), key=lambda b: b.as_of, default=None)
+    if latest is None:
+        return
+    as_of = datetime.fromtimestamp(latest.as_of, UTC)
+    if account.balance_as_of and utc(account.balance_as_of) > as_of:
+        return
+    account.balance_as_of = as_of
+    account.currency = next(iter(latest.current)) if len(latest.current) == 1 else None
+    account.latest_balance = Decimal(latest.current["usd"]) / 100 if account.currency == "usd" else None

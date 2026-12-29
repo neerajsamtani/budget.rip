@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import BaseModel, RootModel
 
 
@@ -71,3 +73,24 @@ class RelinkOut(BaseModel):
 
 class RelinkResponse(BaseModel):
     data: RelinkOut
+
+
+class NetWorthQuery(BaseModel):
+    start: date
+    end: date
+
+
+class NetWorthPoint(BaseModel):
+    date: str
+    total_minor: int | None
+    source_date: str | None
+
+
+class NetWorthHistory(BaseModel):
+    account_count: int
+    unsupported_currency: bool
+    points: list[NetWorthPoint]
+
+
+class NetWorthResponse(BaseModel):
+    data: NetWorthHistory

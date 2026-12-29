@@ -388,3 +388,59 @@ def get_payment_method_by_id(payment_method_id: str) -> Optional[Dict[str, Any]]
             "type": pm.type,
             "is_active": pm.is_active,
         }
+
+
+def get_net_worth_history(start: date, end: date) -> dict:
+    from datetime import timedelta
+
+    from models.database import SessionLocal
+    from models.sql_models import BankAccount
+    from models.sql_models import BankAccountBalance as Balance
+
+    with SessionLocal() as db:
+        ids = [row.id for row in db.query(BankAccount.id).filter_by(status="active")]
+        result: dict = {"account_count": len(ids), "unsupported_currency": False, "points": []}
+        if not ids:
+            return result
+
+        # The primary key gives at most one USD observation per account per UTC day.
+        daily = (
+            db.query(
+                Balance.balance_date,
+                func.count(),
+                func.sum(Balance.amount_minor).filter(Balance.currency == "usd"),
+                func.count().filter(Balance.currency != "usd"),
+            )
+            .filter(Balance.account_id.in_(ids))
+            .group_by(Balance.balance_date)
+        )
+        # Seed from before the range so zooming into a gap doesn't change its value.
+        previous = (
+            daily.filter(Balance.balance_date < start)
+            .having(func.count() == len(ids), func.count().filter(Balance.currency != "usd") == 0)
+            .order_by(Balance.balance_date.desc())
+            .first()
+        )
+        source_date = previous[0].isoformat() if previous else None
+        total = int(previous[2]) if previous else None
+        totals = {}
+        unsupported = set()
+        for day, count, amount, non_usd_count in daily.filter(Balance.balance_date.between(start, end)):
+            if non_usd_count:
+                unsupported.add(day)
+            elif count == len(ids):
+                totals[day] = int(amount)
+
+        result["unsupported_currency"] = bool(unsupported)
+        for offset in range((end - start).days + 1):
+            day = start + timedelta(days=offset)
+            if day in totals:
+                source_date, total = day.isoformat(), totals[day]
+            result["points"].append(
+                {
+                    "date": day.isoformat(),
+                    "total_minor": None if day in unsupported else total,
+                    "source_date": None if day in unsupported else source_date,
+                }
+            )
+        return result

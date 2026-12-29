@@ -5,7 +5,7 @@ Each fake implements only the calls the app makes, so the real refresh and norma
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
@@ -119,11 +119,26 @@ class FakeStripeHTTPClient(stripe.HTTPClient):
         if not match or match[1] not in accounts:
             return None
         if match[2] == "/inferred_balances":
-            balance = {
-                "as_of": data.STRIPE_TRANSACTIONS[0]["transacted_at"],
-                "current": {"usd": data.BALANCES_IN_CENTS[match[1]]},
-            }
-            return {"object": "list", "url": path, "has_more": False, "data": [balance]}
+            account_id = match[1]
+            today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            start = int(query.get("starting_after", ["day_-1"])[0].split("_")[-1]) + 1
+            end = min(start + int(query["limit"][0]), 190)
+            balances = []
+            for days in range(start, end):
+                if 42 <= days < 49 and account_id == "fca_sandbox_credit":
+                    continue
+                change = (
+                    -(days // 14) * 35000 + (days % 14) * 950 if account_id == "fca_sandbox_checking" else days % 30 * 1500
+                )
+                balances.append(
+                    {
+                        "id": f"day_{days}",
+                        "object": "financial_connections.account_inferred_balance",
+                        "as_of": int((today - timedelta(days=days)).timestamp()),
+                        "current": {"usd": data.BALANCES_IN_CENTS[account_id] + change},
+                    }
+                )
+            return {"object": "list", "url": path, "has_more": end < 190, "data": balances}
         return {**accounts[match[1]], "transaction_refresh": {"status": "succeeded"}}
 
     def close(self):
